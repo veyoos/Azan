@@ -75,22 +75,28 @@ void DrawSlotCard(gd::Graphics& g, const gd::RectF& r, int slot) {
     gd::RectF ic(r.X + a.S(14), r.Y + a.S(14), ico, ico);
     ui::Icon(g, ic, slot == 0 ? ui::IcoMoon : (slot == 3 ? ui::IcoStar : ui::IcoSun),
              on ? Th().accentDark : Th().textSoft, 2.0f);
+    gd::Color titleColor = Th().text;
+    if (active) titleColor = Th().darkMode ? gd::Color(245, 236, 250, 246) : Th().accentDark;
     ui::Text(g, SlotName(slot), gd::RectF(ic.X + ico + a.S(6), r.Y + a.S(10),
                                           r.Width - ico - a.S(26), a.S(26)),
-             a.S(15), active ? Th().accentDark : Th().text, ui::AlignRight);
+             a.S(15), titleColor, ui::AlignRight);
 
     PrayerTimes t = TodayTimes();
     int pi = SlotPrayerIndex(slot);
+    // on a tinted (accent) card in the dark theme a soft grey would disappear
+    gd::Color soft = (active && Th().darkMode) ? gd::Color(235, 226, 244, 240) : Th().textSoft;
     ui::Text(g, L"ساعت " + t.Text(pi), gd::RectF(r.X + a.S(14), r.Y + r.Height - a.S(58),
                                                  r.Width - a.S(28), a.S(22)),
-             a.S(13), Th().textSoft, ui::AlignRight);
+             a.S(13), soft, ui::AlignRight);
 
     // on/off pill
     gd::RectF pill(r.X + a.S(14), r.Y + r.Height - a.S(32), r.Width - a.S(28), a.S(22));
     ui::InsetPanel(g, pill, a.S(11));
+    gd::Color pillText = on ? Th().accentDark : Th().textSoft;
+    if (active && Th().darkMode) pillText = gd::Color(240, 230, 246, 242);
     ui::Text(g, on ? L"پخش خودکار فعال" : L"پخش خودکار غیرفعال",
              gd::RectF(pill.X + a.S(4), pill.Y, pill.Width - a.S(8), pill.Height), a.S(11),
-             on ? Th().accentDark : Th().textSoft, ui::AlignCenter);
+             pillText, ui::AlignCenter);
 
     if (ui::Clicked(r)) {
         a.azanSlot = slot;
@@ -243,7 +249,7 @@ void DrawAzanPage(gd::Graphics& g, const gd::RectF& body) {
     // list sits next to the nav column (right-to-left), editor on the left of it
     gd::RectF list(restX + restW - listW, body.Y, listW, body.Height * 0.56f);
     gd::RectF editor(restX, body.Y, restW - listW - a.S(16), body.Height * 0.56f);
-    gd::RectF schedule(list.X, body.Y + list.Height + a.S(16), restW,
+    gd::RectF schedule(restX, body.Y + list.Height + a.S(16), restW,
                        body.Height - list.Height - a.S(16));
 
     // slot picker column
