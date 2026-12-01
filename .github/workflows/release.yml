@@ -1,0 +1,20 @@
+name: release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install ziglang
+      - run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+      - run: ./tools/build_nsis.sh
+      - run: ./build.sh
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            AzanYar-Setup.exe
