@@ -19,7 +19,7 @@
 
 - صفحهٔ انتشارها: <https://github.com/veyoos/Azan/releases/latest>
 - لینک مستقیم فایل (شاخهٔ ساخت):
-  <https://github.com/veyoos/Azan/raw/arena/b949fa4e-azan/dist/AzanYar-Setup-1.0.1.exe>
+  <https://github.com/veyoos/Azan/raw/8eb11d905dace94c4ac87f976f89b1145b393c3c/dist/AzanYar-Setup-1.0.1.exe>
 
 ## بررسی سلامت فایل
 
@@ -31,6 +31,7 @@ sha256sum AzanYar-Setup-1.0.1.exe
 ## چرا فایل داخل مخزن است؟
 
 در محیط ساخت این نسخه، دسترسی به میزبان بارگذاری فایل‌های GitHub
-(`uploads.github.com`) بسته بود و امکان ضمیمه‌کردن فایل به Release وجود نداشت؛
+(`uploads.github.com`) بسته است (اتصال TLS بسته می‌شود) و امکان ضمیمه‌کردن فایل به
+Release از این‌جا وجود ندارد؛
 بنابراین فایل نصبی داخل مخزن نگهداری می‌شود و از صفحهٔ Release به آن لینک داده شده
 است. در صورت نیاز، همان فایل را می‌توان بعداً به‌صورت ضمیمهٔ Release هم بارگذاری کرد.

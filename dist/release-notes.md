@@ -4,12 +4,30 @@
 
 ## دانلود
 
-| فایل | توضیح |
-|---|---|
-| [`AzanYar-Setup-1.0.1.exe`](https://github.com/veyoos/Azan/raw/arena/b949fa4e-azan/dist/AzanYar-Setup-1.0.1.exe) | نصب‌کنندهٔ کامل (تک‌فایل) — همین را اجرا کنید |
-| [`SHA256SUMS.txt`](https://github.com/veyoos/Azan/raw/arena/b949fa4e-azan/dist/SHA256SUMS.txt) | چک‌سام SHA-256 |
+**[⬇ دانلود AzanYar-Setup-1.0.1.exe (۱۹٫۴ مگابایت)](https://github.com/veyoos/Azan/raw/8eb11d905dace94c4ac87f976f89b1145b393c3c/dist/AzanYar-Setup-1.0.1.exe)**
 
-نصب برای کاربر جاری انجام می‌شود (`%LOCALAPPDATA%\AzanYar`) و نیازی به دسترسی مدیر ندارد.
+- `SHA-256`: `6b9377dd87fe6793408b59146f99d3650f28561461df4fcbdafa69c29e3ff38a`
+- برای بررسی سلامت فایل در ویندوز (PowerShell):
+  ```powershell
+  Get-FileHash .\AzanYar-Setup-1.0.1.exe -Algorithm SHA256
+  ```
+
+### چرا فایل ضمیمهٔ Release نیست؟
+
+میزبان بارگذاری GitHub (`uploads.github.com`) از محیط ساخت این نسخه در دسترس نیست،
+بنابراین فایل نصبی داخل خود مخزن (`dist/AzanYar-Setup-1.0.1.exe`) قرار گرفته و لینک
+بالا آن را مستقیم دانلود می‌کند. اگر بعداً خواستید، همین فایل را می‌توان از صفحهٔ
+Release به‌صورت ضمیمه (Attach binaries) هم بارگذاری کرد — بدون تغییر در فایل.
+
+## نصب
+
+۱. فایل `AzanYar-Setup-1.0.1.exe` را اجرا کنید.
+۲. نصب برای کاربر جاری انجام می‌شود (`%LOCALAPPDATA%\AzanYar`) و **نیازی به دسترسی مدیر ندارد**.
+۳. میان‌بر در منوی شروع و (اختیاری) روی میزکار ساخته می‌شود.
+۴. برای حذف: «برنامه‌ها و ویژگی‌ها» یا `Uninstall.exe` در پوشهٔ برنامه.
+
+> اگر ویندوز هنگام اجرا هشدار SmartScreen داد، از «More info → Run anyway» استفاده کنید
+> (فایل امضای دیجیتال تجاری ندارد). درستی فایل را با مقدار SHA-256 بالا بررسی کنید.
 
 ## تازه در این نسخه
 
