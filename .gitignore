@@ -3,6 +3,8 @@
 *.exe
 *.pdb
 !tools/nsis/bin/makensis
+# the published installer (release asset uploads are blocked in the build sandbox)
+!dist/*.exe
 
 # rendered UI previews (recreate with ./build.sh preview)
 /preview/
