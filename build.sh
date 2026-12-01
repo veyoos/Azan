@@ -23,7 +23,7 @@ cd "$(dirname "$0")"
 ZIG="${ZIG:-zig}"
 if ! command -v "$ZIG" >/dev/null 2>&1; then
     # zig may live in a virtualenv or in the ziglang pip package
-    for cand in /tmp/venv/bin/python3 python3; do
+    for cand in /tmp/venv/bin/python3 /tmp/zigvenv/bin/python3 python3; do
         if p=$("$cand" -c 'import ziglang, os; print(os.path.join(os.path.dirname(ziglang.__file__), "zig"))' 2>/dev/null); then
             ZIG="$p"; break
         fi
@@ -58,7 +58,8 @@ build_app() {
          app/src/textshaper.cpp app/src/theme.cpp app/src/ui.cpp app/src/audio.cpp
          app/src/contacts.cpp app/src/shell.cpp app/src/screen_home.cpp
          app/src/screen_calendar.cpp app/src/screen_contacts.cpp app/src/screen_azan.cpp
-         app/src/screen_settings.cpp app/src/screen_about.cpp app/src/main.cpp"
+         app/src/screen_settings.cpp app/src/screen_about.cpp app/src/reminder.cpp
+         app/src/main.cpp"
     FLAGS="-target x86_64-windows-gnu -std=c++17 -O2 -ffunction-sections -fdata-sections
            -fno-exceptions -fno-rtti -DUNICODE -D_UNICODE"
     OBJS=""
@@ -80,11 +81,11 @@ build_app() {
     echo "==> copying assets"
     cp app/assets/fonts/BYekan-Azan.ttf "$APP/assets/fonts/" 2>/dev/null || true
     cp app/assets/icons/icon.png "$APP/assets/" 2>/dev/null || true
-    cp app/res/azan-sample-*.mp3 "$APP/assets/azan/"
+    cp app/assets/azan/*.mp3 "$APP/assets/azan/"
     cp installer/license-fa.txt "$APP/" 2>/dev/null || true
     cp "installer/راهنما.txt" "$APP/" 2>/dev/null || true
     cp LICENSE-THIRD-PARTY.txt "$APP/" 2>/dev/null || true
-    printf 'AzanYar 1.0.0\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
+    printf 'AzanYar 1.0.1\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
 }
 
 build_installer() {
@@ -106,11 +107,11 @@ build_preview() {
         app/src/textshaper.cpp app/src/theme.cpp app/src/ui.cpp app/src/contacts.cpp \
         app/src/shell.cpp app/src/screen_home.cpp app/src/screen_calendar.cpp \
         app/src/screen_contacts.cpp app/src/screen_azan.cpp app/src/screen_settings.cpp \
-        app/src/screen_about.cpp
+        app/src/screen_about.cpp app/src/reminder.cpp
     mkdir -p preview
     # the rasteriser needs pillow; look for an interpreter that has it
     PY=""
-    for cand in python3 /tmp/venv/bin/python3 python; do
+    for cand in python3 /tmp/venv/bin/python3 /tmp/zigvenv/bin/python python; do
         if "$cand" -c 'import PIL' 2>/dev/null; then PY="$cand"; break; fi
     done
     if [ -z "$PY" ]; then
@@ -127,8 +128,18 @@ build_preview() {
     ls preview/
 }
 
+build_tests() {
+    echo "==> logic tests"
+    mkdir -p build
+    g++ -std=c++17 -O1 -I tests/shim -I app/src -o build/logic_test tests/logic_test.cpp \
+        app/src/util.cpp app/src/dates.cpp app/src/prayer.cpp app/src/occasions.cpp \
+        app/src/textshaper.cpp
+    ./build/logic_test
+}
+
 case "$TARGET" in
     app)       build_app ;;
+    tests)     build_tests ;;
     installer) build_installer ;;
     preview)   build_preview ;;
     all|*)     build_app; build_installer ;;

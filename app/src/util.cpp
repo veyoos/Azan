@@ -202,6 +202,10 @@ std::wstring Settings::ToJson() const {
     }
     j += "  \"volume\": " + std::to_string(volume) + ",\n";
     j += std::string("  \"showAzanPopup\": ") + (showAzanPopup ? "true" : "false") + ",\n";
+    j += std::string("  \"preReminder\": ") + (preReminder ? "true" : "false") + ",\n";
+    j += std::string("  \"preReminderMin\": ") + std::to_string(preReminderMin) + ",\n";
+    j += std::string("  \"playSalavat\": ") + (playSalavat ? "true" : "false") + ",\n";
+    j += std::string("  \"salavatVolume\": ") + std::to_string(salavatVolume) + ",\n";
     j += std::string("  \"showHijri\": ") + (showHijri ? "true" : "false") + ",\n";
     j += std::string("  \"convertDigits\": ") + (convertDigits ? "true" : "false") + ",\n";
     j += "  \"theme\": " + std::to_string(theme) + ",\n";
@@ -303,6 +307,10 @@ bool Settings::FromJson(const std::wstring& text) {
     }
     volume = num(L"volume", volume);
     showAzanPopup = bl(L"showAzanPopup", showAzanPopup);
+    preReminder = bl(L"preReminder", preReminder);
+    preReminderMin = std::max(1, std::min(60, num(L"preReminderMin", preReminderMin)));
+    playSalavat = bl(L"playSalavat", playSalavat);
+    salavatVolume = std::max(0, std::min(100, num(L"salavatVolume", salavatVolume)));
     showHijri = bl(L"showHijri", showHijri);
     convertDigits = bl(L"convertDigits", convertDigits);
     theme = num(L"theme", theme);

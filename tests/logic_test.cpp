@@ -266,6 +266,32 @@ static void TestOccasions() {
     CHECK(count > 100);
 }
 
+
+#include <fstream>
+
+// --- round 2 additions ------------------------------------------------------
+// Azan presets and the pre-azan reminder
+static void AzanPresetsAreBundled() {
+    static const char* kFiles[] = {"Hasan-Rezaeiyan.mp3", "Karim-Mansori.mp3",
+                                   "Mehdi-Yarrahi.mp3", "Salavat-Emam-Reza.mp3"};
+    for (auto f : kFiles) {
+        std::string p = std::string("app/assets/azan/") + f;
+        std::ifstream in(p, std::ios::binary);
+        CHECK(in.good());
+        in.seekg(0, std::ios::end);
+        CHECK(in.tellg() > 100000);   // a real recording, not a stub
+    }
+}
+
+static void ReminderSettingsRoundTrip() {
+    // the defaults the user asked for: ten minutes before the azan, salavat on
+    Cfg() = Settings{};
+    CHECK(Cfg().preReminder == true);
+    CHECK(Cfg().preReminderMin == 10);
+    CHECK(Cfg().playSalavat == true);
+    for (int i = 0; i < 4; i++) CHECK(Cfg().azanEnabled[i] == true);
+}
+
 int main() {
     printf("== dates\n");
     TestDates();
@@ -275,6 +301,10 @@ int main() {
     TestShaping();
     printf("== occasions\n");
     TestOccasions();
+    printf("== bundled azan presets\n");
+    AzanPresetsAreBundled();
+    printf("== reminder defaults\n");
+    ReminderSettingsRoundTrip();
     printf("\n%s (%d failures)\n", gFail == 0 ? "ALL TESTS PASSED" : "TESTS FAILED", gFail);
     return gFail == 0 ? 0 : 1;
 }

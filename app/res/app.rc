@@ -1,12 +1,19 @@
-// Resource script for اذان‌یار (AzanYar)
+﻿// Resource script for اذان‌یار (AzanYar)
 // compiled with: zig rc app/res/app.rc app/res/app.res
 
 #include <winver.h>
 
 #define IDI_ICON_APP   101
 #define IDR_MENU_MAIN  201
-#define IDA_AZAN_1     301
-#define IDA_AZAN_2     302
+#define IDA_AZAN_HASAN   301
+#define IDA_AZAN_KARIM   302
+#define IDA_AZAN_MEHDI   303
+#define IDA_AZAN_SALAVAT 304
+
+IDA_AZAN_HASAN   RCDATA "assets/azan/Hasan-Rezaeiyan.mp3"
+IDA_AZAN_KARIM   RCDATA "assets/azan/Karim-Mansori.mp3"
+IDA_AZAN_MEHDI   RCDATA "assets/azan/Mehdi-Yarrahi.mp3"
+IDA_AZAN_SALAVAT RCDATA "assets/azan/Salavat-Emam-Reza.mp3"
 
 IDI_ICON_APP ICON "app.ico"
 
@@ -28,8 +35,6 @@ BEGIN
     END
 END
 
-IDA_AZAN_1 RCDATA "azan-sample-1.mp3"
-IDA_AZAN_2 RCDATA "azan-sample-2.mp3"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 1,0,0,0

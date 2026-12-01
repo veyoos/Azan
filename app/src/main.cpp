@@ -25,6 +25,9 @@ bool gInTray = false;
 bool gGdiplusReady = false;
 ULONG_PTR gGdiToken = 0;
 int  gPopupSlot = -1;
+HWND gReminder = nullptr;          // "10 minutes to azan" countdown window
+int  gReminderSlot = -1;
+int  gReminderShownFor = -1;       // slot already announced by the reminder
 bool gDragging = false;
 POINT gDragStart{};
 bool gMaximized = false;
@@ -72,10 +75,21 @@ void EnsureBundledFiles() {
     util::MakeDirs(azanDir);
     util::MakeDirs(fontDir);
 
-    std::wstring f1 = util::JoinPath(azanDir, L"azan-sample-1.mp3");
-    std::wstring f2 = util::JoinPath(azanDir, L"azan-sample-2.mp3");
-    if (!util::FileExists(f1)) ExtractResource(IDA_AZAN_1, f1, L"BINARY");
-    if (!util::FileExists(f2)) ExtractResource(IDA_AZAN_2, f2, L"BINARY");
+    util::MakeDirs(util::JoinPath(util::DataDir(), L"azans"));
+
+    // The recordings are compiled into the exe as well, so the app keeps working
+    // when the install folder is read-only: they are unpacked into the data dir.
+    struct Sound { int id; const wchar_t* name; };
+    static const Sound kSounds[] = {
+        {IDA_AZAN_HASAN, L"Hasan-Rezaeiyan.mp3"},
+        {IDA_AZAN_KARIM, L"Karim-Mansori.mp3"},
+        {IDA_AZAN_MEHDI, L"Mehdi-Yarrahi.mp3"},
+        {IDA_AZAN_SALAVAT, L"Salavat-Emam-Reza.mp3"},
+    };
+    for (const Sound& snd : kSounds) {
+        std::wstring dest = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"), snd.name);
+        ExtractResource(snd.id, dest, L"BINARY");
+    }
 
     // register the BYekan font from the executable itself if it is not
     // installed on the system yet
@@ -85,7 +99,20 @@ void EnsureBundledFiles() {
 }
 
 std::wstring DefaultAzanFile() {
-    std::wstring p = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), L"azan-sample-1.mp3");
+    std::wstring inData = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"),
+                                        L"Hasan-Rezaeiyan.mp3");
+    if (util::FileExists(inData)) return inData;
+    std::wstring p = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), L"Hasan-Rezaeiyan.mp3");
+    if (util::FileExists(p)) return p;
+    return L"";
+}
+
+std::wstring SalavatFile() {
+    std::wstring inData = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"),
+                                        L"Salavat-Emam-Reza.mp3");
+    if (util::FileExists(inData)) return inData;
+    std::wstring p = util::JoinPath(util::JoinPath(AssetDir(), L"azan"),
+                                    L"Salavat-Emam-Reza.mp3");
     if (util::FileExists(p)) return p;
     return L"";
 }
@@ -140,6 +167,125 @@ void DrawToWindow(HWND hwnd, HDC hdcIn) {
 } // namespace
 
 // ---------------------------------------------------------------------------
+//  Pre-azan reminder:  a small always-on-top window that counts the seconds
+//  remaining until the next azan and plays the salavat.
+// ---------------------------------------------------------------------------
+const wchar_t* kReminderClass = L"AzanYarReminder";
+
+void PaintReminder(HWND hwnd) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int w = rc.right, h = rc.bottom;
+    HDC hdc = GetDC(hwnd);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    {
+        gd::Graphics g(mem);
+        g.SetSmoothingMode(gd::SmoothingModeAntiAlias);
+        g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
+        ui::BeginFrame();
+        int hit = DrawReminderCard(g, gd::RectF(1, 1, (float)w - 2, (float)h - 2),
+                                   gReminderSlot >= 0 ? gReminderSlot : 0, Cfg().playSalavat);
+        ui::EndFrame();
+        if (hit == 1) PostMessageW(hwnd, WM_COMMAND, ID_REMIND_AZAN, 0);
+        else if (hit == 2) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    }
+    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(hwnd, hdc);
+}
+
+LRESULT CALLBACK ReminderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            BeginPaint(hwnd, &ps);
+            PaintReminder(hwnd);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_LBUTTONDOWN:
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            ui::In.down = true;
+            ui::In.pressed = true;
+            return 0;
+        case WM_LBUTTONUP:
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            ui::In.down = false;
+            ui::In.released = true;
+            ui::BeginFrame();
+            PaintReminder(hwnd);
+            ui::EndFrame();
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        case WM_COMMAND:
+            if (LOWORD(wp) == ID_REMIND_AZAN) {
+                if (gReminderSlot >= 0) PlayAzanSlot(gReminderSlot);
+                HideReminderPopup();
+                return 0;
+            }
+            break;
+        case WM_TIMER:
+            if (wp == 1) {
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            break;
+        case WM_CLOSE:
+            HideReminderPopup();
+            return 0;
+        default: break;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+bool ReminderIsVisible();
+
+void HideReminderPopup() {
+    if (gReminder) {
+        KillTimer(gReminder, 1);
+        ShowWindow(gReminder, SW_HIDE);
+    }
+    audio::StopSalavat();
+    gReminderSlot = -1;
+}
+
+bool ReminderIsVisible() { return gReminder && IsWindowVisible(gReminder); }
+
+void ShowReminderPopup(int slot) {
+    gReminderSlot = slot;
+    if (!gReminder) {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = ReminderProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = kReminderClass;
+        RegisterClassExW(&wc);
+        gReminder = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kReminderClass,
+                                    L"یادآوری اذان", WS_POPUP, 0, 0, 420, 250, nullptr,
+                                    nullptr, GetModuleHandleW(nullptr), nullptr);
+    }
+    double k = gDpi / 96.0;
+    int w = (int)(420 * k), h = (int)(250 * k);
+    int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    SetWindowPos(gReminder, HWND_TOPMOST, sw - w - (int)(16 * k), sh - h - (int)(56 * k), w, h,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetTimer(gReminder, 1, 1000, nullptr);   // seconds ticking
+    InvalidateRect(gReminder, nullptr, FALSE);
+    ShowWindow(gReminder, SW_SHOWNOACTIVATE);
+
+    if (Cfg().playSalavat) {
+        std::wstring sal = SalavatFile();
+        if (util::FileExists(sal)) audio::PlaySalavat(sal, Cfg().salavatVolume);
+    }
+}
+
+// ---------------------------------------------------------------------------
 //  Azan scheduling (public API declared in app.h)
 // ---------------------------------------------------------------------------
 
@@ -159,6 +305,35 @@ static void AzanTickWorker() {
         // playback finished (or failed)
         a.playingSlot = -1;
         HideAzanPopup();
+    }
+
+    // ---- reminder a few minutes before the azan --------------------------
+    if (!Cfg().preReminder) {
+        if (ReminderIsVisible()) HideReminderPopup();
+        return;
+    }
+    int nowSec = NowSeconds();
+    int windowSec = std::max(1, Cfg().preReminderMin) * 60;
+    int soonest = -1, soonestLeft = windowSec + 1;
+    for (int slot = 0; slot < 4; slot++) {
+        if (!Cfg().azanEnabled[slot]) continue;
+        int idx = SlotPrayerIndex(slot);
+        int left = t.minutes[idx] * 60 - nowSec;
+        if (left >= 0 && left <= windowSec && left < soonestLeft) {
+            soonest = slot;
+            soonestLeft = left;
+        }
+    }
+    if (soonest >= 0) {
+        long long stamp = today * 1440 + t.minutes[SlotPrayerIndex(soonest)];
+        if (a.reminderShownFor[soonest] != stamp && a.playingSlot < 0) {
+            a.reminderShownFor[soonest] = stamp;
+            ShowReminderPopup(soonest);
+            UpdateTray();
+        }
+    } else if (ReminderIsVisible()) {
+        // the announced azan has passed (or was switched off)
+        HideReminderPopup();
     }
 }
 
@@ -286,6 +461,7 @@ LRESULT CALLBACK PopupProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 void ShowAzanPopup(int slot) {
+    if (ReminderIsVisible()) HideReminderPopup();
     gPopupSlot = slot;
     if (!gPopup) {
         WNDCLASSEXW wc{};
@@ -309,6 +485,7 @@ void HideAzanPopup() {
     if (gPopup) ShowWindow(gPopup, SW_HIDE);
     gPopupSlot = -1;
 }
+
 
 // ---------------------------------------------------------------------------
 //  Tray icon
@@ -392,6 +569,11 @@ void HandleCommand(WPARAM wp) {
             RemoveTray();
             DestroyWindow(a.hwnd);
             return;
+        case ID_REMIND_AZAN:
+            // "play now" of the reminder window: start this slot right away
+            if (gReminderSlot >= 0 && a.playingSlot < 0) PlayAzanSlot(gReminderSlot);
+            HideReminderPopup();
+            break;
         case ID_TRAY_AZAN:
             if (a.playingSlot >= 0) StopAzan();
             else PlayAzanSlot(a.azanSlot);

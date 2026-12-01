@@ -39,6 +39,7 @@ struct AppState {
 
     // runtime
     long long lastAzanMinute[P_COUNT] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    long long reminderShownFor[4] = {-1, -1, -1, -1};   // pre-azan reminder already played
     long long playingSince = 0;
     int       playingSlot = -1;
     std::wstring toast;
@@ -52,6 +53,7 @@ struct AppState {
 
 AppState& App();
 void ShowAppMenu(HWND hwnd);   // hamburger menu in the title bar
+void HideReminderPopup();      // close the "azan is near" window
 
 // screens
 void DrawShell(gd::Graphics& g, const gd::RectF& client);
@@ -61,6 +63,10 @@ void DrawContacts(gd::Graphics& g, const gd::RectF& body);
 void DrawAzanPage(gd::Graphics& g, const gd::RectF& body);
 void DrawSettings(gd::Graphics& g, const gd::RectF& body);
 void DrawAbout(gd::Graphics& g, const gd::RectF& body);
+
+// the "azan is near" card (also rendered by the preview): 1 = play, 2 = close
+int  DrawReminderCard(gd::Graphics& g, const gd::RectF& r, int slot, bool salavat);
+std::wstring ReminderCountdownText(int leftSeconds);
 
 // helpers shared between screens
 PrayerTimes TodayTimes();

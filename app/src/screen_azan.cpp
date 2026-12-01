@@ -7,13 +7,22 @@ namespace {
 // مؤذن‌ها: نام نمایشی و فایل همراه برنامه
 struct Muezzin { const wchar_t* name; const wchar_t* file; const wchar_t* note; };
 const Muezzin kMuezzins[] = {
-    {L"مهدی یراحی", L"azan-sample-1.mp3", L"اذان با صدای مهدی یراحی"},
-    {L"اذان زنگ ملایم", L"azan-sample-2.mp3", L"زنگ ملایم برای اعلان اذان"},
+    {L"حسن رضائیان", L"azan/Hasan-Rezaeiyan.mp3", L"اذان کامل با صدای حسن رضائیان"},
+    {L"کریم منصوری", L"azan/Karim-Mansori.mp3", L"اذان کامل با صدای کریم منصوری"},
+    {L"مهدی یراحی", L"azan/Mehdi-Yarrahi.mp3", L"اذان کامل با صدای مهدی یراحی"},
 };
-const int kMuezzinCount = 2;
+const int kMuezzinCount = 3;
 
+// Built-in sounds ship next to the exe, but an installed copy may be read-only,
+// so an extracted copy in the user data folder wins when it exists.
 std::wstring AssetPath(const wchar_t* rel) {
-    return util::JoinPath(util::JoinPath(util::ExeDir(), L"assets"), rel);
+    std::wstring name = rel;
+    if (name.rfind(L"azan/", 0) == 0) name = name.substr(5);
+    std::wstring inData = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"), name);
+    if (util::FileExists(inData)) return inData;
+    std::wstring inExe = util::JoinPath(util::JoinPath(util::ExeDir(), L"assets"), rel);
+    if (util::FileExists(inExe)) return inExe;
+    return inData;
 }
 
 std::wstring FileDisplayName(const std::wstring& full) {
@@ -181,6 +190,29 @@ void DrawEditorSettings(gd::Graphics& g, const gd::RectF& r) {
     y += a.S(38);
     if (ui::Toggle(g, gd::RectF(x, y, w, a.S(32)), Cfg().showAzanPopup,
                    L"اعلان تصویری هنگام اذان", a.S(12)))
+        SaveSettings();
+    y += a.S(38);
+    if (ui::Toggle(g, gd::RectF(x, y, w, a.S(32)), Cfg().preReminder,
+                   L"یادآوری پیش از اذان", a.S(12)))
+        SaveSettings();
+    y += a.S(38);
+
+    // minutes before the azan, with a small stepper
+    {
+        float sy = y;
+        ui::Text(g, L"چند دقیقه قبل", gd::RectF(x, sy, w - a.S(120), a.S(30)), a.S(12),
+                 Th().textSoft, ui::AlignRight);
+        float bw2 = a.S(30);
+        if (ui::Button(g, gd::RectF(x + bw2 + a.S(46), sy + a.S(2), bw2, a.S(26)), L"+", a.S(13)))
+            { if (Cfg().preReminderMin < 60) { Cfg().preReminderMin++; SaveSettings(); } }
+        if (ui::Button(g, gd::RectF(x, sy + a.S(2), bw2, a.S(26)), L"−", a.S(13)))
+            { if (Cfg().preReminderMin > 1) { Cfg().preReminderMin--; SaveSettings(); } }
+        ui::Text(g, util::FaDigits(Cfg().preReminderMin) + L" دقیقه",
+                 gd::RectF(x + bw2 + a.S(4), sy, a.S(40), a.S(30)), a.S(12), Th().text);
+    }
+    y += a.S(38);
+    if (ui::Toggle(g, gd::RectF(x, y, w, a.S(32)), Cfg().playSalavat,
+                   L"پخش صلوات در یادآوری", a.S(12)))
         SaveSettings();
     y += a.S(46);
 

@@ -42,6 +42,7 @@ struct PrayerTimes {
 PrayerTimes  ComputePrayerTimes(const JDate& j, const GeoLocation& loc, int methodIdx, int asrJuristic);
 std::wstring PrayerName(int idx);
 int          NowMinutes();                    // minutes since local midnight
+int          NowSeconds();                    // seconds since local midnight
 int          NextPrayerIndex(const PrayerTimes& t, int nowMin);
 
 // datebook of special days

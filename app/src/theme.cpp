@@ -91,7 +91,12 @@ void ClearCache() {
     gPens.clear();
 }
 
+// Every size in the UI is a design pixel; this factor enlarges the whole app's
+// typography without touching the layout constants.
+constexpr float kTextScale = 1.16f;
+
 gd::Font* GetFont(float px) {
+    px *= kTextScale;
     int key = (int)(px * 4.0f);
     auto it = gFonts.find(key);
     if (it != gFonts.end()) return it->second;

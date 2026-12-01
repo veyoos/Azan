@@ -86,11 +86,17 @@ struct Settings {
     int    hijriAdjust = 0;         // -2..+2 days
 
     // azan playback  (0 = fajr, 1 = dhuhr, 2 = asr, 3 = maghrib)
-    bool   azanEnabled[4] = {false, false, false, false};
+    bool   azanEnabled[4] = {true, true, true, true};
     std::wstring azanFile[4] = {L"", L"", L"", L""};
     int    volume      = 85;
     bool   showAzanPopup = true;
     bool   playTestOnSelect = false;
+
+    // reminder a few minutes before the azan (countdown window + salavat)
+    bool   preReminder      = true;
+    int    preReminderMin   = 10;
+    bool   playSalavat      = true;
+    int    salavatVolume    = 90;
 
     // interface
     bool   showHijri   = true;

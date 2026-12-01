@@ -39,18 +39,24 @@ int main(int argc, char** argv) {
     Cfg().azanEnabled[1] = true;
     Cfg().azanEnabled[2] = false;
     Cfg().azanEnabled[3] = true;
-    Cfg().azanFile[0] = L"assets/azan/azan-sample-1.mp3";
-    Cfg().azanFile[1] = L"assets/azan/azan-sample-1.mp3";
-    Cfg().azanFile[2] = L"assets/azan/azan-sample-1.mp3";
-    Cfg().azanFile[3] = L"assets/azan/azan-sample-2.mp3";
+    Cfg().azanFile[0] = L"assets/azan/Hasan-Rezaeiyan.mp3";
+    Cfg().azanFile[1] = L"assets/azan/Hasan-Rezaeiyan.mp3";
+    Cfg().azanFile[2] = L"assets/azan/Karim-Mansori.mp3";
+    Cfg().azanFile[3] = L"assets/azan/Mehdi-Yarrahi.mp3";
     if (std::string(extra) == "dark-settings") a.page = PageSettings;
+
+    bool reminderCard = std::string(extra) == "reminder";
+    if (reminderCard) { width = 420; height = 250; }
 
     ui::BeginFrame();
     ui::In.mouse = gd::PointF(-100, -100);
     {
         gd::Graphics g(nullptr);
         g.SetSmoothingMode(gd::SmoothingModeAntiAlias);
-        DrawShell(g, gd::RectF(0, 0, (float)width, (float)height));
+        if (reminderCard)
+            DrawReminderCard(g, gd::RectF(1, 1, (float)width - 2, (float)height - 2), 3, true);
+        else
+            DrawShell(g, gd::RectF(0, 0, (float)width, (float)height));
     }
     ui::EndFrame();
 

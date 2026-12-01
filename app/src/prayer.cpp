@@ -242,6 +242,12 @@ int NowMinutes() {
     return st.wHour * 60 + st.wMinute;
 }
 
+int NowSeconds() {
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    return st.wHour * 3600 + st.wMinute * 60 + st.wSecond;
+}
+
 int NextPrayerIndex(const PrayerTimes& t, int nowMin) {
     static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_ASR, P_SUNSET, P_MAGHRIB, P_ISHA, P_MIDNIGHT};
     for (int i = 0; i < 8; i++)
