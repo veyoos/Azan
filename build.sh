@@ -108,8 +108,15 @@ build_preview() {
         app/src/screen_contacts.cpp app/src/screen_azan.cpp app/src/screen_settings.cpp \
         app/src/screen_about.cpp
     mkdir -p preview
-    PY="python3"
-    "$PY" -c 'import PIL' 2>/dev/null || PY="python3"
+    # the rasteriser needs pillow; look for an interpreter that has it
+    PY=""
+    for cand in python3 /tmp/venv/bin/python3 python; do
+        if "$cand" -c 'import PIL' 2>/dev/null; then PY="$cand"; break; fi
+    done
+    if [ -z "$PY" ]; then
+        echo "pillow is required for the preview: pip install pillow" >&2
+        exit 1
+    fi
     for page in 0 1 2 3 4 5; do
         for mode in light dark; do
             ./build/preview_dev $page $mode 1240 820 > "/tmp/frame_${page}_${mode}.json"

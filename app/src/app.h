@@ -51,6 +51,7 @@ struct AppState {
 };
 
 AppState& App();
+void ShowAppMenu(HWND hwnd);   // hamburger menu in the title bar
 
 // screens
 void DrawShell(gd::Graphics& g, const gd::RectF& client);

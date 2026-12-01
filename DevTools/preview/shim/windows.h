@@ -40,6 +40,28 @@ inline unsigned long long GetTickCount64() { return (unsigned long long)time(nul
 #define ERROR_SUCCESS 0L
 #define CSIDL_APPDATA 0x001a
 #define HKEY_CURRENT_USER ((void*)0x80000001)
+
+// popup menus (only the title-bar hamburger button uses them)
+typedef void* HWND;
+typedef void* HMENU;
+struct POINT { long x, y; };
+struct RECT { long left, top, right, bottom; };
+inline HMENU LoadMenuW(void*, const wchar_t*) { return (HMENU)1; }
+inline HMENU GetSubMenu(HMENU, int) { return (HMENU)2; }
+inline unsigned long CheckMenuItem(HMENU, unsigned, unsigned) { return 0; }
+inline int TrackPopupMenu(HMENU, unsigned, int, int, int, HWND, const RECT*) { return 1; }
+inline int DestroyMenu(HMENU) { return 1; }
+inline int GetWindowRect(HWND, RECT* r) { if (r) { r->left = 0; r->top = 0; r->right = 1240; r->bottom = 820; } return 1; }
+inline int GetCursorPos(POINT* p) { if (p) { p->x = 0; p->y = 0; } return 1; }
+inline void* GetModuleHandleW(const wchar_t*) { return nullptr; }
+#define MAKEINTRESOURCEW(x) ((const wchar_t*)(size_t)(x))
+#define TPM_LEFTALIGN 0
+#define TPM_TOPALIGN 0
+#define TPM_RIGHTBUTTON 2
+#define TPM_BOTTOMALIGN 0x20
+#define MF_BYCOMMAND 0
+#define MF_CHECKED 8
+
 #define KEY_SET_VALUE 2
 #define KEY_QUERY_VALUE 1
 #define HKEY_CURRENT_USER ((void*)0x80000001)
@@ -118,7 +140,7 @@ inline void SetWindowTextW(HWND, const wchar_t*) {}
 
 #endif
 inline int MessageBoxW(HWND, const wchar_t*, const wchar_t*, unsigned) { return 1; }
-struct RECT { long left, top, right, bottom; };
+
 inline int GetClientRect(HWND, RECT* r) { r->left=0;r->top=0;r->right=1240;r->bottom=820; return 1; }
 
 #define SW_MINIMIZE 6

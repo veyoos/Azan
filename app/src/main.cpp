@@ -566,6 +566,26 @@ void CALLBACK AzanTimerProc(HWND, UINT, UINT_PTR, DWORD) { AzanTickWorker(); }
 
 } // namespace
 
+// Menu opened by the hamburger button in the title bar (and by Alt+Space).
+void ShowAppMenu(HWND hwnd) {
+    HMENU menu = LoadMenuW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDR_MENU_MAIN));
+    if (!menu) return;
+    HMENU sub = GetSubMenu(menu, 0);
+    if (sub) {
+        CheckMenuItem(sub, IDM_AZAN,
+                      MF_BYCOMMAND | (App().playingSlot >= 0 ? MF_CHECKED : MF_UNCHECKED));
+        RECT rc;
+        GetWindowRect(hwnd, &rc);
+        POINT pt{rc.left + 60, rc.top + 90};
+        SetForegroundWindow(hwnd);
+        TrackPopupMenu(sub, TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hwnd, nullptr);
+        PostMessageW(hwnd, WM_NULL, 0, 0);
+    }
+    DestroyMenu(menu);
+}
+
+
+
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 

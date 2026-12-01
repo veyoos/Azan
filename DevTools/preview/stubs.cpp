@@ -11,3 +11,6 @@ std::wstring LastError() { return L""; }
 void PlayAzanSlot(int) {}
 void StopAzan() {}
 void AzanTick() {}
+
+// The title-bar menu needs the real window; the preview never opens it.
+void ShowAppMenu(HWND) {}

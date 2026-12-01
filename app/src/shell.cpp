@@ -95,19 +95,10 @@ const float kNavW = 208.0f;
 void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     AppState& a = App();
     gd::RectF bar(client.X, client.Y, client.Width, a.S(kTitleH));
-    // app badge
-    float badge = a.S(34);
-    gd::RectF b(client.X + a.S(14), bar.Y + (bar.Height - badge) / 2, badge, badge);
-    gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.55f);
-    ui::ConvexButton(g, b, badge * 0.30f, false, &tint);
-    ui::Icon(g, gd::RectF(b.X + badge * 0.20f, b.Y + badge * 0.20f, badge * 0.60f, badge * 0.60f),
-             ui::IcoAzan, Th().accentDark, 2.0f);
-    ui::Text(g, APP_NAME, gd::RectF(b.X + badge + a.S(10), bar.Y, a.S(150), bar.Height), a.S(18),
-             Th().text, ui::AlignRight);
-
-    // window buttons (left side, Windows style but on the left for RTL)
     float btn = a.S(34);
     float y = bar.Y + (bar.Height - btn) / 2;
+
+    // window buttons (left side; the whole layout is right-to-left)
     gd::RectF closeR(client.X + a.S(10), y, btn, btn);
     if (ui::Button(g, closeR, L"", 14, false, true, ui::IcoClose)) {
         PostMessageW(a.hwnd, WM_CLOSE, 0, 0);
@@ -116,6 +107,23 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     if (ui::Button(g, minR, L"", 14, false, true, ui::IcoMinus)) {
         ShowWindow(a.hwnd, SW_MINIMIZE);
     }
+    // application menu (home, calendar, …, about the author, exit)
+    gd::RectF menuR(client.X + a.S(10) + (btn + a.S(8)) * 2, y, btn, btn);
+    if (ui::Button(g, menuR, L"", 14, false, true, ui::IcoMenu)) {
+        ShowAppMenu(a.hwnd);
+    }
+
+    // app badge + name next to the buttons
+    float badge = a.S(30);
+    gd::RectF b(menuR.X + btn + a.S(14), bar.Y + (bar.Height - badge) / 2, badge, badge);
+    gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.55f);
+    ui::ConvexButton(g, b, badge * 0.30f, false, &tint);
+    ui::Icon(g, gd::RectF(b.X + badge * 0.20f, b.Y + badge * 0.20f, badge * 0.60f,
+                          badge * 0.60f),
+             ui::IcoAzan, Th().accentDark, 2.0f);
+    ui::Text(g, APP_NAME, gd::RectF(b.X + badge + a.S(10), bar.Y, a.S(150), bar.Height), a.S(18),
+             Th().text, ui::AlignRight);
+
     // theme switch + clock on the right
     gd::RectF themeR(client.X + client.Width - a.S(112), y, btn, btn);
     if (ui::Button(g, themeR, L"", 14, false, true, Th().darkMode ? ui::IcoSun : ui::IcoMoon)) {
