@@ -1,0 +1,264 @@
+#include "app.h"
+#include <commdlg.h>
+#include "audio.h"
+
+namespace {
+
+// مؤذن‌ها: نام نمایشی و فایل همراه برنامه
+struct Muezzin { const wchar_t* name; const wchar_t* file; const wchar_t* note; };
+const Muezzin kMuezzins[] = {
+    {L"مهدی یراحی", L"azan-sample-1.mp3", L"اذان با صدای مهدی یراحی"},
+    {L"اذان زنگ ملایم", L"azan-sample-2.mp3", L"زنگ ملایم برای اعلان اذان"},
+};
+const int kMuezzinCount = 2;
+
+std::wstring AssetPath(const wchar_t* rel) {
+    return util::JoinPath(util::JoinPath(util::ExeDir(), L"assets"), rel);
+}
+
+std::wstring FileDisplayName(const std::wstring& full) {
+    size_t p = full.find_last_of(L"\\/");
+    return p == std::wstring::npos ? full : full.substr(p + 1);
+}
+
+int FindMuezzinIndex(const std::wstring& file) {
+    if (file.empty()) return -1;
+    std::wstring name = FileDisplayName(file);
+    std::wstring stem = name;
+    size_t dot = stem.find_last_of(L'.');
+    if (dot != std::wstring::npos) stem = stem.substr(0, dot);
+    for (int i = 0; i < kMuezzinCount; i++) {
+        std::wstring mf = kMuezzins[i].file;
+        if (mf == name) return i;
+        size_t mdot = mf.find_last_of(L'.');
+        if (mdot != std::wstring::npos && mf.substr(0, mdot) == stem) return i;
+    }
+    return -1;
+}
+
+void BrowseFile(AppState& a) {
+    wchar_t path[MAX_PATH * 2] = {0};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = a.hwnd;
+    ofn.lpstrFile = path;
+    ofn.nMaxFile = MAX_PATH * 2;
+    ofn.lpstrFilter = L"فایل صوتی (*.mp3;*.wav)\0*.mp3;*.wav\0همه فایل‌ها (*.*)\0*.*\0";
+    ofn.lpstrTitle = L"انتخاب فایل اذان";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    if (!GetOpenFileNameW(&ofn)) return;
+    std::wstring src(path);
+    std::wstring dest = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"),
+                                       FileDisplayName(src));
+    if (util::CopyFileTo(src, dest) || _wcsicmp(src.c_str(), dest.c_str()) == 0) {
+        Cfg().azanFile[a.azanSlot] = dest;
+        SaveSettings();
+        a.Toast(L"فایل اذان انتخاب شد: " + FileDisplayName(dest));
+    } else {
+        Cfg().azanFile[a.azanSlot] = src;
+        SaveSettings();
+        a.Toast(L"فایل اذان انتخاب شد");
+    }
+    a.needRepaint = true;
+}
+
+void DrawSlotCard(gd::Graphics& g, const gd::RectF& r, int slot) {
+    AppState& a = App();
+    bool active = (a.azanSlot == slot);
+    bool on = Cfg().azanEnabled[slot];
+    bool hover = ui::Hovered(r);
+    gd::Color tint = active ? ui::Blend(Th().surface, Th().accentSoft, 0.34f)
+                            : (hover ? ui::Blend(Th().surface, Th().light, 0.28f) : Th().surface);
+    ui::ConvexButton(g, r, a.S(18), active, &tint);
+
+    float ico = a.S(26);
+    gd::RectF ic(r.X + a.S(14), r.Y + a.S(14), ico, ico);
+    ui::Icon(g, ic, slot == 0 ? ui::IcoMoon : (slot == 3 ? ui::IcoStar : ui::IcoSun),
+             on ? Th().accentDark : Th().textSoft, 2.0f);
+    ui::Text(g, SlotName(slot), gd::RectF(ic.X + ico + a.S(6), r.Y + a.S(10),
+                                          r.Width - ico - a.S(26), a.S(26)),
+             a.S(15), active ? Th().accentDark : Th().text, ui::AlignRight);
+
+    PrayerTimes t = TodayTimes();
+    int pi = SlotPrayerIndex(slot);
+    ui::Text(g, L"ساعت " + t.Text(pi), gd::RectF(r.X + a.S(14), r.Y + r.Height - a.S(58),
+                                                 r.Width - a.S(28), a.S(22)),
+             a.S(13), Th().textSoft, ui::AlignRight);
+
+    // on/off pill
+    gd::RectF pill(r.X + a.S(14), r.Y + r.Height - a.S(32), r.Width - a.S(28), a.S(22));
+    ui::InsetPanel(g, pill, a.S(11));
+    ui::Text(g, on ? L"پخش خودکار فعال" : L"پخش خودکار غیرفعال",
+             gd::RectF(pill.X + a.S(4), pill.Y, pill.Width - a.S(8), pill.Height), a.S(11),
+             on ? Th().accentDark : Th().textSoft, ui::AlignCenter);
+
+    if (ui::Clicked(r)) {
+        a.azanSlot = slot;
+        a.needRepaint = true;
+    }
+}
+
+void DrawMuezzinList(gd::Graphics& g, const gd::RectF& r) {
+    AppState& a = App();
+    ui::Card(g, r, a.S(24));
+    int slot = a.azanSlot;
+    float x = r.X + a.S(18);
+    float w = r.Width - a.S(36);
+    float y = r.Y + a.S(14);
+    DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), L"اذان‌گو", L"صدای پخش این نوبت",
+                     ui::IcoSpeaker);
+    y += a.S(52);
+    int current = FindMuezzinIndex(Cfg().azanFile[slot]);
+    int rows = kMuezzinCount + 1;
+    float avail = r.Y + r.Height - a.S(16) - y;
+    float rowH = std::min(a.S(58), avail / rows);
+    for (int i = 0; i < rows; i++) {
+        gd::RectF row(x, y + i * rowH, w, rowH - a.S(6));
+        bool selected = (i == current);
+        std::wstring label, note;
+        if (i < kMuezzinCount) {
+            label = kMuezzins[i].name;
+            note = kMuezzins[i].note;
+        } else {
+            label = L"فایل دلخواه از رایانه";
+            note = Cfg().azanFile[slot].empty() || current >= 0
+                       ? L"یک فایل MP3 یا WAV انتخاب کنید"
+                       : L"فایل فعلی: " + FileDisplayName(Cfg().azanFile[slot]);
+        }
+        if (ui::RadioRow(g, row, selected, label, note, a.S(13))) {
+            if (i < kMuezzinCount) {
+                Cfg().azanFile[slot] = AssetPath(kMuezzins[i].file);
+                SaveSettings();
+                a.Toast(L"اذان‌گو انتخاب شد: " + std::wstring(kMuezzins[i].name));
+                if (Cfg().playTestOnSelect) PlayAzanSlot(slot);
+            } else {
+                BrowseFile(a);
+            }
+            a.needRepaint = true;
+        }
+    }
+}
+
+void DrawEditorSettings(gd::Graphics& g, const gd::RectF& r) {
+    AppState& a = App();
+    ui::Card(g, r, a.S(24));
+    int slot = a.azanSlot;
+    float x = r.X + a.S(18);
+    float w = r.Width - a.S(36);
+    float y = r.Y + a.S(14);
+
+    DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), SlotName(slot), L"پخش خودکار این نوبت",
+                     ui::IcoBell);
+    y += a.S(54);
+
+    if (ui::Toggle(g, gd::RectF(x, y, w, a.S(34)), Cfg().azanEnabled[slot],
+                   L"پخش خودکار اذان", a.S(14)))
+        SaveSettings();
+    y += a.S(44);
+
+    ui::Icon(g, gd::RectF(x + w - a.S(20), y + a.S(6), a.S(18), a.S(18)), ui::IcoSpeaker,
+             Th().textSoft);
+    ui::Text(g, L"میزان صدا", gd::RectF(x + w - a.S(104), y, a.S(80), a.S(30)), a.S(12),
+             Th().textSoft, ui::AlignRight);
+    gd::RectF slider(x + a.S(48), y, w - a.S(158), a.S(30));
+    if (ui::Slider(g, slider, Cfg().volume, 0, 100)) {
+        audio::SetVolume(Cfg().volume);
+        SaveSettings();
+    }
+    ui::Text(g, util::FaDigits(Cfg().volume) + L"٪", gd::RectF(x, y, a.S(44), a.S(30)), a.S(12),
+             Th().text, ui::AlignRight);
+    y += a.S(40);
+
+    if (ui::Toggle(g, gd::RectF(x, y, w, a.S(32)), Cfg().playTestOnSelect,
+                   L"پخش آزمایشی هنگام انتخاب", a.S(12)))
+        SaveSettings();
+    y += a.S(38);
+    if (ui::Toggle(g, gd::RectF(x, y, w, a.S(32)), Cfg().showAzanPopup,
+                   L"اعلان تصویری هنگام اذان", a.S(12)))
+        SaveSettings();
+    y += a.S(46);
+
+    float bw = (w - a.S(10)) / 2;
+    float by = r.Y + r.Height - a.S(54);
+    if (ui::Button(g, gd::RectF(x + w - bw, by, bw, a.S(42)), L"پیش‌نمایش", a.S(13), true, false,
+                   ui::IcoPlay)) {
+        if (Cfg().azanFile[slot].empty()) a.Toast(L"ابتدا یک اذان‌گو انتخاب کنید");
+        else PlayAzanSlot(slot);
+    }
+    if (ui::Button(g, gd::RectF(x, by, bw, a.S(42)), L"توقف", a.S(13), false, false, ui::IcoStop))
+        StopAzan();
+}
+
+void DrawSchedule(gd::Graphics& g, const gd::RectF& r) {
+    AppState& a = App();
+    ui::Card(g, r, a.S(24));
+    float x = r.X + a.S(16);
+    float w = r.Width - a.S(32);
+    DrawSectionTitle(g, gd::RectF(x, r.Y + a.S(12), w, a.S(38)), L"زمان‌بندی امروز",
+                     CurrentLocation().name, ui::IcoBell);
+    PrayerTimes t = TodayTimes();
+    int now = NowMinutes();
+    float y = r.Y + a.S(58);
+    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_ASR, P_SUNSET, P_MAGHRIB, P_ISHA};
+    float avail = r.Y + r.Height - a.S(30) - y;
+    float rowH = std::min(a.S(28), avail / 7.0f);
+    for (int i = 0; i < 7; i++) {
+        int idx = order[i];
+        int slot = -1;
+        for (int s = 0; s < 4; s++)
+            if (SlotPrayerIndex(s) == idx) slot = s;
+        gd::RectF row(x, y, w, rowH - a.S(2));
+        bool playing = (slot >= 0 && a.playingSlot == slot);
+        if (playing) {
+            gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.5f);
+            ui::ConvexButton(g, row, a.S(10), false, &tint);
+        }
+        if (slot >= 0) {
+            gd::SolidBrush b(Cfg().azanEnabled[slot] ? Th().accent
+                                                     : ui::WithAlpha(Th().textSoft, 90));
+            g.FillEllipse(&b, gd::RectF(row.X + row.Width - a.S(14), row.Y + row.Height / 2 - 3.5f,
+                                        7, 7));
+        }
+        ui::Text(g, PrayerName(idx), gd::RectF(row.X + a.S(52), row.Y, row.Width - a.S(74),
+                                               row.Height),
+                 a.S(12), idx == now ? Th().accentDark : Th().text, ui::AlignRight);
+        ui::Text(g, t.Text(idx), gd::RectF(row.X, row.Y, a.S(46), row.Height), a.S(12),
+                 Th().textSoft, ui::AlignLeft);
+        y += rowH;
+    }
+    ui::Text(g, L"● اذان‌هایی که پخش خودکار دارند",
+             gd::RectF(x, r.Y + r.Height - a.S(24), w, a.S(18)), a.S(10), Th().textSoft,
+             ui::AlignCenter);
+}
+
+} // namespace
+
+void DrawAzanPage(gd::Graphics& g, const gd::RectF& body) {
+    AppState& a = App();
+    float infoW = std::max(a.S(250), body.Width * 0.26f);
+    gd::RectF left(body.X, body.Y, infoW, body.Height);
+    float restX = body.X + infoW + a.S(16);
+    float restW = body.Width - infoW - a.S(16);
+    float listW = std::min(a.S(330), restW * 0.47f);
+    // list sits next to the nav column (right-to-left), editor on the left of it
+    gd::RectF list(restX + restW - listW, body.Y, listW, body.Height * 0.56f);
+    gd::RectF editor(restX, body.Y, restW - listW - a.S(16), body.Height * 0.56f);
+    gd::RectF schedule(list.X, body.Y + list.Height + a.S(16), restW,
+                       body.Height - list.Height - a.S(16));
+
+    // slot picker column
+    ui::Card(g, left, a.S(24));
+    DrawSectionTitle(g, gd::RectF(left.X + a.S(16), left.Y + a.S(12), left.Width - a.S(32),
+                                  a.S(38)),
+                     L"نوبت‌های اذان", L"کدام اذان پخش شود؟", ui::IcoBell);
+    float y = left.Y + a.S(58);
+    float h = (left.Height - a.S(72)) / 4.0f;
+    for (int s = 0; s < 4; s++) {
+        DrawSlotCard(g, gd::RectF(left.X + a.S(12), y, left.Width - a.S(24), h - a.S(10)), s);
+        y += h;
+    }
+
+    DrawMuezzinList(g, list);
+    DrawEditorSettings(g, editor);
+    DrawSchedule(g, schedule);
+}

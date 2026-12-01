@@ -1,0 +1,78 @@
+// Application shell state shared by all screens.
+#pragma once
+#include "common.h"
+#include "dates.h"
+#include "prayer.h"
+#include "contacts.h"
+#include "theme.h"
+#include "ui.h"
+
+enum Page { PageHome = 0, PageCalendar, PageContacts, PageAzan, PageSettings, PageAbout, PageCount };
+
+struct AppState {
+    HWND  hwnd = nullptr;
+    float scale = 1.0f;
+
+    int   page = PageHome;
+    int   navHover = -1;
+
+    // calendar view state
+    JDate calView{1405, 1, 1};      // month being shown
+    JDate selected{1405, 1, 1};     // selected day
+    bool  calendarDetails = false;  // show the detail panel
+
+    Contacts book;
+
+    // contacts UI state
+    int   contactSel = -1;
+    std::wstring contactQuery;
+    std::wstring contactGroup;
+    Contact editing;
+    bool  contactIsNew = false;
+    bool  contactDirty = false;
+
+    // azan / settings UI
+    int   settingsScroll = 0;
+    int   cityScroll = 0;
+    std::wstring cityFilter;
+    int   azanSlot = 0;
+
+    // runtime
+    long long lastAzanMinute[P_COUNT] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    long long playingSince = 0;
+    int       playingSlot = -1;
+    std::wstring toast;
+    ULONGLONG toastUntil = 0;
+    bool  trayMinimized = false;
+    bool  needRepaint = true;
+
+    float S(float v) const { return v * scale; }
+    void  Toast(const std::wstring& text, int ms = 2600);
+};
+
+AppState& App();
+
+// screens
+void DrawShell(gd::Graphics& g, const gd::RectF& client);
+void DrawHome(gd::Graphics& g, const gd::RectF& body);
+void DrawCalendar(gd::Graphics& g, const gd::RectF& body);
+void DrawContacts(gd::Graphics& g, const gd::RectF& body);
+void DrawAzanPage(gd::Graphics& g, const gd::RectF& body);
+void DrawSettings(gd::Graphics& g, const gd::RectF& body);
+void DrawAbout(gd::Graphics& g, const gd::RectF& body);
+
+// helpers shared between screens
+PrayerTimes TodayTimes();
+PrayerTimes TimesFor(const JDate& j);
+gd::Color HolidayColor();
+void DrawSectionTitle(gd::Graphics& g, const gd::RectF& r, const std::wstring& title,
+                      const std::wstring& subtitle, int icon);
+std::wstring CountdownText(int minutesAhead);
+
+// azan runtime helpers (main.cpp)
+void AzanTick();                     // called once per second
+void PlayAzanSlot(int slot);
+void StopAzan();
+std::wstring SlotName(int slot);      // صبح / ظهر / عصر / مغرب
+int  SlotPrayerIndex(int slot);
+std::vector<std::wstring> AvailableAzanFiles();

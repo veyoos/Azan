@@ -1,0 +1,12 @@
+# build products (recreate with ./build.sh)
+/build/
+*.exe
+*.pdb
+!tools/nsis/bin/makensis
+
+# rendered UI previews (recreate with ./build.sh preview)
+/preview/
+
+# python
+__pycache__/
+*.pyc

@@ -1,0 +1,639 @@
+// ---------------------------------------------------------------------------
+//  اذان‌یار — Windows desktop application (Win32 + GDI+)
+//  Author: معین فرزان
+// ---------------------------------------------------------------------------
+#include "app.h"
+#include "resources.h"
+#include "audio.h"
+#include <mmsystem.h>
+#include <dwmapi.h>
+
+namespace {
+
+const wchar_t* kClassName = L"AzanYarMainWindow";
+const UINT_PTR kTimerClock = 1;
+const UINT_PTR kTimerAzan = 2;
+const int WM_TRAYICON = WM_APP + 1;
+const int ID_TRAY_SHOW = 40001;
+const int ID_TRAY_AZAN = 40002;
+const int ID_TRAY_EXIT = 40003;
+
+HWND gWnd = nullptr;
+HICON gIconBig = nullptr;
+HICON gIconSmall = nullptr;
+bool gInTray = false;
+bool gGdiplusReady = false;
+ULONG_PTR gGdiToken = 0;
+int  gPopupSlot = -1;
+bool gDragging = false;
+POINT gDragStart{};
+bool gMaximized = false;
+WINDOWPLACEMENT gPlacement = {sizeof(WINDOWPLACEMENT)};
+UINT gDpi = 96;
+
+std::wstring AssetDir() { return util::JoinPath(util::ExeDir(), L"assets"); }
+
+// ---------------------------------------------------------------------------
+//  Embedded payload -> file (audio samples + font) so that the app also works
+//  when it is run from a directory where resources were not unpacked.
+// ---------------------------------------------------------------------------
+bool ExtractResource(int id, const std::wstring& dest, const wchar_t* type) {
+    HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(id), type);
+    if (!res) return false;
+    if (util::FileExists(dest) &&
+        GetFileAttributesW(dest.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        // refresh if the files differ in size
+        HGLOBAL mem = LoadResource(nullptr, res);
+        DWORD size = SizeofResource(nullptr, res);
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (mem && GetFileAttributesExW(dest.c_str(), GetFileExInfoStandard, &fad)) {
+            ULONGLONG len = ((ULONGLONG)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
+            if ((DWORD)len == size) return true;
+        }
+    }
+    HGLOBAL mem = LoadResource(nullptr, res);
+    DWORD size = SizeofResource(nullptr, res);
+    if (!mem || !size) return false;
+    const void* data = LockResource(mem);
+    if (!data) return false;
+    util::MakeDirs(util::JoinPath(dest, L".."));
+    HANDLE h = CreateFileW(dest.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    WriteFile(h, data, size, &written, nullptr);
+    CloseHandle(h);
+    return written == size;
+}
+
+void EnsureBundledFiles() {
+    std::wstring azanDir = util::JoinPath(AssetDir(), L"azan");
+    std::wstring fontDir = util::JoinPath(AssetDir(), L"fonts");
+    util::MakeDirs(azanDir);
+    util::MakeDirs(fontDir);
+
+    std::wstring f1 = util::JoinPath(azanDir, L"azan-sample-1.mp3");
+    std::wstring f2 = util::JoinPath(azanDir, L"azan-sample-2.mp3");
+    if (!util::FileExists(f1)) ExtractResource(IDA_AZAN_1, f1, L"BINARY");
+    if (!util::FileExists(f2)) ExtractResource(IDA_AZAN_2, f2, L"BINARY");
+
+    // register the BYekan font from the executable itself if it is not
+    // installed on the system yet
+    std::wstring fontFile = util::JoinPath(fontDir, L"BYekan-Azan.ttf");
+    if (util::FileExists(fontFile))
+        AddFontResourceExW(fontFile.c_str(), FR_PRIVATE, nullptr);
+}
+
+std::wstring DefaultAzanFile() {
+    std::wstring p = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), L"azan-sample-1.mp3");
+    if (util::FileExists(p)) return p;
+    return L"";
+}
+
+// ---------------------------------------------------------------------------
+void ShowAzanPopup(int slot);
+void HideAzanPopup();
+void UpdateTray();
+
+void LayoutPopup(HWND hPopup) {
+    if (!hPopup) return;
+    int w = (int)(380 * (gDpi / 96.0));
+    int h = (int)(230 * (gDpi / 96.0));
+    int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    SetWindowPos(hPopup, HWND_TOPMOST, sw - w - (int)(16 * gDpi / 96.0),
+                 sh - h - (int)(56 * gDpi / 96.0), w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+// ---------------------------------------------------------------------------
+//  Custom drawn window (WS_EX_LAYERED free, WM_ERASEBKGND suppressed)
+// ---------------------------------------------------------------------------
+void DrawToWindow(HWND hwnd, HDC hdcIn) {
+    AppState& a = App();
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int w = rc.right - rc.left, h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0) return;
+
+    HDC hdc = hdcIn ? hdcIn : GetDC(hwnd);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+    HGDIOBJ old = SelectObject(mem, bmp);
+
+    {
+        gd::Graphics g(mem);
+        g.SetSmoothingMode(gd::SmoothingModeAntiAlias);
+        g.SetPixelOffsetMode(gd::PixelOffsetModeHalf);
+        g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
+        g.SetInterpolationMode(gd::InterpolationModeHighQualityBicubic);
+        ui::BeginFrame();
+        DrawShell(g, gd::RectF(0, 0, (float)w, (float)h));
+        ui::EndFrame();
+    }
+
+    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    if (!hdcIn) ReleaseDC(hwnd, hdc);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+//  Azan scheduling (public API declared in app.h)
+// ---------------------------------------------------------------------------
+
+static void AzanTickWorker() {
+    AppState& a = App();
+    long long today = (long long)cal::TodayJdn();
+    PrayerTimes t = TodayTimes();
+    int now = NowMinutes();
+    for (int slot = 0; slot < 4; slot++) {
+        int idx = SlotPrayerIndex(slot);
+        if (t.minutes[idx] == now && a.lastAzanMinute[slot] != today * 1440 + now) {
+            a.lastAzanMinute[slot] = today * 1440 + now;
+            if (Cfg().azanEnabled[slot]) PlayAzanSlot(slot);
+        }
+    }
+    if (a.playingSlot >= 0 && !audio::IsPlaying() && GetTickCount64() - a.playingSince > 4000) {
+        // playback finished (or failed)
+        a.playingSlot = -1;
+        HideAzanPopup();
+    }
+}
+
+void PlayAzanSlot(int slot) {
+    AppState& a = App();
+    std::wstring file = Cfg().azanFile[slot];
+    if (file.empty()) {
+        wchar_t k[32];
+        swprintf(k, 32, L"azan%dFile", slot);
+        (void)k;
+    }
+    if (file.empty() || !util::FileExists(file)) {
+        // fall back to the bundled sample 1
+        std::wstring fallback = DefaultAzanFile();
+        if (util::FileExists(fallback)) file = fallback;
+    }
+    if (!util::FileExists(file)) {
+        a.Toast(L"فایل اذان برای این نوبت تنظیم نشده است");
+        return;
+    }
+    if (!audio::PlayFile(file, Cfg().volume)) {
+        a.Toast(audio::LastError().empty() ? L"پخش فایل اذان ممکن نشد" : audio::LastError());
+        return;
+    }
+    a.playingSlot = slot;
+    a.playingSince = GetTickCount64();
+    a.needRepaint = true;
+    if (Cfg().showAzanPopup) ShowAzanPopup(slot);
+    UpdateTray();
+}
+
+void StopAzan() {
+    AppState& a = App();
+    audio::Stop();
+    a.playingSlot = -1;
+    HideAzanPopup();
+    a.needRepaint = true;
+    UpdateTray();
+}
+
+namespace {
+
+// ---------------------------------------------------------------------------
+//  Notification popup (own small window, drawn with the same neumorphic style)
+// ---------------------------------------------------------------------------
+const wchar_t* kPopupClass = L"AzanYarPopup";
+HWND gPopup = nullptr;
+
+void PaintPopup(HWND hwnd) {
+    AppState& a = App();
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int w = rc.right, h = rc.bottom;
+    HDC hdc = GetDC(hwnd);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    {
+        gd::Graphics g(mem);
+        g.SetSmoothingMode(gd::SmoothingModeAntiAlias);
+        gd::RectF r(1, 1, (float)w - 2, (float)h - 2);
+        ui::Card(g, r, 22);
+        float px = 16;
+        std::wstring slotName = gPopupSlot >= 0 ? SlotName(gPopupSlot) : L"اذان";
+        ui::Icon(g, gd::RectF(r.X + r.Width - 54, r.Y + 18, 34, 34), ui::IcoAzan, Th().accentDark,
+                 2.2f);
+        ui::Text(g, slotName, gd::RectF(r.X + 18, r.Y + 20, r.Width - 80, 30), px + 2, Th().text,
+                 ui::AlignRight);
+        PrayerTimes t = TodayTimes();
+        int idx = gPopupSlot >= 0 ? SlotPrayerIndex(gPopupSlot) : P_DHUHR;
+        ui::Text(g, L"وقت نماز فرا رسید — ساعت " + t.Text(idx),
+                 gd::RectF(r.X + 18, r.Y + 56, r.Width - 36, 24), 13, Th().textSoft,
+                 ui::AlignRight);
+        ui::Text(g, L"«الله اکبر» — اذان در حال پخش است",
+                 gd::RectF(r.X + 18, r.Y + 82, r.Width - 36, 24), 12, Th().accentDark,
+                 ui::AlignRight);
+        float bw = (r.Width - 48) / 2;
+        if (ui::Button(g, gd::RectF(r.X + r.Width - bw - 16, r.Y + r.Height - 60, bw, 42),
+                       L"توقف اذان", 14, true, false, ui::IcoStop)) {
+            PostMessageW(App().hwnd, WM_COMMAND, ID_TRAY_AZAN, 0);
+        }
+        if (ui::Button(g, gd::RectF(r.X + 16, r.Y + r.Height - 60, bw, 42), L"بستن", 14))
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    }
+    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(hwnd, hdc);
+}
+
+LRESULT CALLBACK PopupProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            PaintPopup(hwnd);
+            EndPaint(hwnd, &ps);
+            (void)dc;
+            return 0;
+        }
+        case WM_LBUTTONDOWN: {
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            ui::In.down = true;
+            ui::In.pressed = true;
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            ui::In.down = false;
+            ui::In.released = true;
+            ui::BeginFrame();
+            PaintPopup(hwnd);
+            ui::EndFrame();
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_CLOSE:
+            HideAzanPopup();
+            return 0;
+        default: break;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void ShowAzanPopup(int slot) {
+    gPopupSlot = slot;
+    if (!gPopup) {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = PopupProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = kPopupClass;
+        wc.hbrBackground = nullptr;
+        RegisterClassExW(&wc);
+        gPopup = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, kPopupClass, L"اذان",
+                                 WS_POPUP, 0, 0, 380, 230, nullptr, nullptr,
+                                 GetModuleHandleW(nullptr), nullptr);
+    }
+    LayoutPopup(gPopup);
+    InvalidateRect(gPopup, nullptr, FALSE);
+    ShowWindow(gPopup, SW_SHOWNOACTIVATE);
+}
+
+void HideAzanPopup() {
+    if (gPopup) ShowWindow(gPopup, SW_HIDE);
+    gPopupSlot = -1;
+}
+
+// ---------------------------------------------------------------------------
+//  Tray icon
+// ---------------------------------------------------------------------------
+void UpdateTray() {
+    AppState& a = App();
+    NOTIFYICONDATAW nid{};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = a.hwnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    nid.uCallbackMessage = WM_TRAYICON;
+    nid.hIcon = gIconSmall;
+    std::wstring tip = std::wstring(APP_NAME) + L" — اوقات شرعی و تقویم";
+    wcsncpy(nid.szTip, tip.c_str(), 127);
+    if (a.playingSlot >= 0)
+        wcsncpy(nid.szTip, (std::wstring(APP_NAME) + L" — در حال پخش اذان").c_str(), 127);
+    if (!gInTray) {
+        Shell_NotifyIconW(NIM_ADD, &nid);
+        gInTray = true;
+    } else {
+        Shell_NotifyIconW(NIM_MODIFY, &nid);
+    }
+}
+
+void RemoveTray() {
+    if (!gInTray) return;
+    NOTIFYICONDATAW nid{};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = App().hwnd;
+    nid.uID = 1;
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+    gInTray = false;
+}
+
+void ShowTrayMenu() {
+    HMENU menu = LoadMenuW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDR_MENU_MAIN));
+    HMENU sub = GetSubMenu(menu, 0);
+    if (sub) {
+        // update checks
+        CheckMenuItem(sub, IDM_AZAN, MF_BYCOMMAND | (App().playingSlot >= 0 ? MF_CHECKED : MF_UNCHECKED));
+        POINT pt;
+        GetCursorPos(&pt);
+        SetForegroundWindow(App().hwnd);
+        TrackPopupMenu(sub, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, App().hwnd, nullptr);
+        PostMessageW(App().hwnd, WM_NULL, 0, 0);
+    }
+    if (menu) DestroyMenu(menu);
+}
+
+void TrayToggleShow() {
+    AppState& a = App();
+    if (IsWindowVisible(a.hwnd) && !IsIconic(a.hwnd)) {
+        ShowWindow(a.hwnd, SW_HIDE);
+        a.trayMinimized = true;
+    } else {
+        ShowWindow(a.hwnd, SW_SHOW);
+        ShowWindow(a.hwnd, SW_RESTORE);
+        SetForegroundWindow(a.hwnd);
+        a.trayMinimized = false;
+    }
+}
+
+// ---------------------------------------------------------------------------
+void HandleCommand(WPARAM wp) {
+    AppState& a = App();
+    switch (LOWORD(wp)) {
+        case IDM_HOME: a.page = PageHome; break;
+        case IDM_CALENDAR: a.page = PageCalendar; break;
+        case IDM_CONTACTS: a.page = PageContacts; break;
+        case IDM_AZAN: a.page = PageAzan; break;
+        case IDM_SETTINGS: a.page = PageSettings; break;
+        case IDM_ABOUT: a.page = PageAbout; break;
+        case IDM_TODAY:
+            a.calView = cal::Today();
+            a.selected = cal::Today();
+            a.page = PageCalendar;
+            break;
+        case IDM_EXIT:
+            StopAzan();
+            RemoveTray();
+            DestroyWindow(a.hwnd);
+            return;
+        case ID_TRAY_AZAN:
+            if (a.playingSlot >= 0) StopAzan();
+            else PlayAzanSlot(a.azanSlot);
+            break;
+        case ID_TRAY_SHOW: TrayToggleShow(); break;
+        case ID_TRAY_EXIT: PostMessageW(a.hwnd, WM_COMMAND, IDM_EXIT, 0); break;
+        default: break;
+    }
+    a.needRepaint = true;
+    InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
+LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    AppState& a = App();
+    switch (msg) {
+        case WM_CREATE: {
+            a.hwnd = hwnd;
+            SetTimer(hwnd, kTimerClock, 1000, nullptr);
+            UpdateTray();
+            return 0;
+        }
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            DrawToWindow(hwnd, dc);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_NCHITTEST: {
+            // Dragging the window from the custom title bar - but the caption
+            // area must not swallow the custom buttons (close / minimize /
+            // theme) that live inside it.
+            LRESULT hit = DefWindowProcW(hwnd, msg, wp, lp);
+            if (hit == HTCLIENT) {
+                POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                ScreenToClient(hwnd, &pt);
+                RECT rc;
+                GetClientRect(hwnd, &rc);
+                float s = a.S(1);
+                bool inTitle = pt.y >= 0 && pt.y < (int)(52 * s);
+                bool overButtons = (pt.x < (int)(120 * s)) ||                    // close + minimize
+                                   (pt.x > rc.right - (int)(230 * s));           // theme + clock
+                if (inTitle && !overButtons) return HTCAPTION;
+            }
+            return hit;
+        }
+        case WM_LBUTTONDOWN: {
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            ui::In.down = true;
+            ui::In.pressed = true;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_MOUSEMOVE: {
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+            TrackMouseEvent(&tme);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_MOUSELEAVE: {
+            ui::In.mouse = gd::PointF(-100, -100);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+            ui::In.down = false;
+            ui::In.released = true;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            ui::In.wheel = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_CHAR: {
+            wchar_t ch = (wchar_t)wp;
+            if (ch >= 32 && ch != 127) ui::In.text += ch;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_KEYDOWN: {
+            ui::In.key = (int)wp;
+            if (wp == VK_ESCAPE) {
+                ui::ClearFocus();
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_TIMER: {
+            if (wp == kTimerClock) {
+                ui::In.wheel = 0;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_COMMAND: HandleCommand(wp); return 0;
+        case WM_SETTINGCHANGE:
+        case WM_THEMECHANGED: {
+            if (Cfg().theme == 2) {
+                SetTheme(2);
+                App().needRepaint = true;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+        case WM_TRAYICON: {
+            if (LOWORD(lp) == WM_LBUTTONUP) TrayToggleShow();
+            else if (LOWORD(lp) == WM_RBUTTONUP) ShowTrayMenu();
+            return 0;
+        }
+        case WM_SYSCOMMAND: {
+            if ((wp & 0xFFF0) == SC_MINIMIZE && Cfg().minimizeToTray) {
+                ShowWindow(hwnd, SW_HIDE);
+                a.trayMinimized = true;
+                return 0;
+            }
+            break;
+        }
+        case WM_GETMINMAXINFO: {
+            MINMAXINFO* mmi = (MINMAXINFO*)lp;
+            mmi->ptMinTrackSize.x = (LONG)a.S(1020);
+            mmi->ptMinTrackSize.y = (LONG)a.S(680);
+            return 0;
+        }
+        case WM_SIZE: {
+            if (wp != SIZE_MINIMIZED && !gMaximized) {
+                RECT rc;
+                GetWindowRect(hwnd, &rc);
+                gPlacement.rcNormalPosition = rc;
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_DPICHANGED: {
+            gDpi = HIWORD(wp);
+            a.scale = gDpi / 96.0f;
+            RECT* r = (RECT*)lp;
+            SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        case WM_CLOSE: {
+            if (Cfg().minimizeToTray) {
+                ShowWindow(hwnd, SW_HIDE);
+                a.trayMinimized = true;
+                a.Toast(L"برنامه در سینی سیستم اجرا می‌شود");
+                return 0;
+            }
+            StopAzan();
+            RemoveTray();
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        case WM_DESTROY: {
+            KillTimer(hwnd, kTimerClock);
+            PostQuitMessage(0);
+            return 0;
+        }
+        default: break;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+// Runs the queued tick work: the 1s WM_TIMER only repaints, so azan checks run
+// on a dedicated timer as well.
+void CALLBACK AzanTimerProc(HWND, UINT, UINT_PTR, DWORD) { AzanTickWorker(); }
+
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    gd::GdiplusStartupInput gsi;
+    if (gd::GdiplusStartup(&gGdiToken, &gsi, nullptr) != gd::Ok) return 1;
+    gGdiplusReady = true;
+
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+    gDpi = GetDpiForSystem();
+    App().scale = gDpi / 96.0f;
+
+    LoadSettings();
+    SetTheme(Cfg().theme);
+    EnsureBundledFiles();
+    if (Cfg().azanFile[0].empty() && Cfg().azanFile[1].empty() && Cfg().azanFile[2].empty() &&
+        Cfg().azanFile[3].empty()) {
+        std::wstring def = DefaultAzanFile();
+        for (int i = 0; i < 4; i++) Cfg().azanFile[i] = def;
+        Cfg().azanEnabled[0] = true;
+        Cfg().azanEnabled[1] = true;
+        Cfg().azanEnabled[2] = true;
+        Cfg().azanEnabled[3] = true;
+        SaveSettings();
+    }
+    App().book.Load();
+
+    gIconBig = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_APP), IMAGE_ICON,
+                                 GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+    gIconSmall = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ICON_APP), IMAGE_ICON,
+                                   GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = hInst;
+    wc.hIcon = gIconBig;
+    wc.hIconSm = gIconSmall;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = kClassName;
+    wc.hbrBackground = nullptr;
+    RegisterClassExW(&wc);
+
+    int w = (int)(1240 * App().scale), h = (int)(820 * App().scale);
+    int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    gWnd = CreateWindowExW(0, kClassName, L"اذان‌یار — اوقات شرعی، تقویم و دفترچه تلفن",
+                           WS_OVERLAPPEDWINDOW, (sw - w) / 2, (sh - h) / 2, w, h, nullptr,
+                           nullptr, hInst, nullptr);
+    if (!gWnd) return 1;
+    App().hwnd = gWnd;
+
+    // hidden-close-instead-of-exit behaviour is handled in WM_CLOSE
+
+    ShowWindow(gWnd, SW_SHOW);
+    UpdateWindow(gWnd);
+
+    SetTimer(nullptr, 0, 20000, AzanTimerProc);
+    AzanTickWorker();
+
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    audio::Stop();
+    if (gGdiplusReady) gd::GdiplusShutdown(gGdiToken);
+    CoUninitialize();
+    return 0;
+}
