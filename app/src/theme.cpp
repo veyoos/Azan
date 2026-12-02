@@ -1,4 +1,5 @@
 #include "theme.h"
+#include "resources.h"
 
 namespace {
 
@@ -113,6 +114,165 @@ DWORD LtrFlags(DWORD extra = 0) {
     return (DWORD)((extra | gd::StringFormatFlagsNoWrap | gd::StringFormatFlagsNoClip) &
                    ~(DWORD)gd::StringFormatFlagsDirectionRightToLeft & ~kVertical);
 }
+
+
+// ---------------------------------------------------------------------------
+//  Glyph ink metrics.
+//
+//  A glyph's painted ink is usually a little wider than its advance (the final
+//  letter of a word carries its whole tail).  The layout needs to know that, so
+//  that the first and last glyph of a string can be kept inside the caller's box
+//  instead of being cut at the edge of the card.
+//
+//  The advance path above (MeasureString of "م"+c, minus "م") stays exactly as it
+//  was: it is the metric the working text painter uses.
+// ---------------------------------------------------------------------------
+#ifndef AZAN_PREVIEW
+const unsigned char* FaceData(DWORD* size) {
+    HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(IDA_FONT), RT_RCDATA);
+    if (!res) return nullptr;
+    HGLOBAL mem = LoadResource(nullptr, res);
+    if (!mem) return nullptr;
+    const unsigned char* p = (const unsigned char*)LockResource(mem);
+    if (size) *size = SizeofResource(nullptr, res);
+    return p;
+}
+
+inline unsigned be16(const unsigned char* p) { return (unsigned)p[0] << 8 | p[1]; }
+inline short be16s(const unsigned char* p) { return (short)((unsigned)p[0] << 8 | p[1]); }
+inline unsigned be32(const unsigned char* p) {
+    return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3];
+}
+
+// ink width / advance in em units (2048 per em) for one code point
+bool GlyphInk(unsigned ch, float* inkEm, float* advEm) {
+    static bool loaded = false;
+    static int unitsPerEm = 2048;
+    static std::map<unsigned, int> advMap;                      // glyph id -> advance
+    static std::map<unsigned, unsigned short> cmap4;            // code point -> glyph id
+    static std::map<unsigned, std::pair<int, int> > inkMap;     // glyph id -> xMin,xMax
+    static std::vector<std::pair<long, long> > loca;
+    static const unsigned char* glyf = nullptr;
+    static long glyfLen = 0;
+    static bool longLoca = false;
+
+    if (!loaded) {
+        loaded = true;
+        DWORD size = 0;
+        const unsigned char* d = FaceData(&size);
+        if (!d || size < 12) return false;
+        int numTables = (int)be16(d + 4);
+        const unsigned char* head = nullptr;
+        const unsigned char* hhea = nullptr;
+        const unsigned char* maxp = nullptr;
+        const unsigned char* hmtx = nullptr;
+        const unsigned char* cmap = nullptr;
+        const unsigned char* locaT = nullptr;
+        for (int i = 0; i < numTables; i++) {
+            const unsigned char* rec = d + 12 + i * 16;
+            const unsigned char* tag = rec;
+            unsigned off = be32(rec + 8);
+            if (off >= size) continue;
+            if (tag[0]=='h'&&tag[1]=='e'&&tag[2]=='a'&&tag[3]=='d') head = d + off;
+            else if (tag[0]=='h'&&tag[1]=='h'&&tag[2]=='e'&&tag[3]=='a') hhea = d + off;
+            else if (tag[0]=='m'&&tag[1]=='a'&&tag[2]=='x'&&tag[3]=='p') maxp = d + off;
+            else if (tag[0]=='h'&&tag[1]=='m'&&tag[2]=='t'&&tag[3]=='x') hmtx = d + off;
+            else if (tag[0]=='c'&&tag[1]=='m'&&tag[2]=='a'&&tag[3]=='p') cmap = d + off;
+            else if (tag[0]=='l'&&tag[1]=='o'&&tag[2]=='c'&&tag[3]=='a') locaT = d + off;
+            else if (tag[0]=='g'&&tag[1]=='l'&&tag[2]=='y'&&tag[3]=='f') {
+                glyf = d + off;
+                glyfLen = (long)be32(rec + 12);
+            }
+        }
+        if (!head || !hhea || !hmtx || !cmap || !locaT || !glyf || !maxp) return false;
+        unitsPerEm = (int)be16(head + 18);
+        longLoca = be16s(head + 50) == 1;
+
+        // format 4 subtable (BMP), enough for Persian, digits and punctuation
+        int nsub = (int)be16(cmap + 2);
+        const unsigned char* sub4 = nullptr;
+        for (int i = 0; i < nsub; i++) {
+            const unsigned char* rec = cmap + 4 + i * 8;
+            if (be16(rec) == 3 && be16(rec + 2) == 1) { sub4 = cmap + be32(rec + 4); break; }
+        }
+        if (!sub4) for (int i = 0; i < nsub; i++) {
+            const unsigned char* rec = cmap + 4 + i * 8;
+            if (be16(rec + 4) == 4) { sub4 = cmap + be32(rec + 4); break; }   // 4 -> offset+4? keep simple
+        }
+        if (sub4) {
+            int segX2 = (int)be16(sub4 + 6);
+            const unsigned char* endC = sub4 + 14;
+            const unsigned char* startC = endC + segX2 + 2;
+            const unsigned char* delta = startC + segX2;
+            const unsigned char* rangeOff = delta + segX2;
+            for (int i = 0; i < segX2 / 2; i++) {
+                unsigned end = be16(endC + i * 2), begin = be16(startC + i * 2);
+                short del = be16s(delta + i * 2);
+                unsigned ro = be16(rangeOff + i * 2);
+                for (unsigned c = begin; c <= end && c != 0xFFFF; c++) {
+                    unsigned g = 0;
+                    if (ro == 0) g = (unsigned)((c + del) & 0xFFFF);
+                    else {
+                        const unsigned char* gp = rangeOff + i * 2 + ro + (c - begin) * 2;
+                        unsigned v = be16(gp);
+                        if (v) g = (v + del) & 0xFFFF;
+                    }
+                    if (g) cmap4[c] = (unsigned short)g;
+                }
+            }
+        }
+
+        int numH = (int)be16(hhea + 34);
+        int numG = (int)be16(maxp + 4);
+        for (int g = 0; g < numG; g++) {
+            int a = be16(hmtx + (g < numH ? g : numH - 1) * 4);
+            advMap[(unsigned)g] = a;
+            long start = longLoca ? (long)be32(locaT + g * 4) : (long)be16(locaT + g * 2) * 2;
+            long end = longLoca ? (long)be32(locaT + g * 4 + 4) : (long)be16(locaT + g * 2 + 2) * 2;
+            if (end > start && end - start >= 10 && glyf && start + 10 <= glyfLen) {
+                const unsigned char* gl = glyf + start;
+                inkMap[(unsigned)g] = std::make_pair((int)be16s(gl + 2), (int)be16s(gl + 6));
+            } else {
+                inkMap[(unsigned)g] = std::make_pair(0, 0);
+            }
+        }
+    }
+    auto it = cmap4.find(ch);
+    if (it == cmap4.end()) return false;
+    int g = it->second;
+    auto ai = advMap.find((unsigned)g);
+    if (ai == advMap.end()) return false;
+    std::pair<int, int> ink = inkMap[(unsigned)g];
+    if (ink.second <= ink.first) {          // no outline (space): ink == advance
+        *inkEm = (float)ai->second;
+    } else {
+        *inkEm = (float)(ink.second - ink.first);
+    }
+    *advEm = (float)ai->second;
+    return true;
+}
+#else
+bool GlyphInk(unsigned, float*, float*) { return false; }
+#endif
+
+// How much wider than its advance the painted ink of `s` is, in pixels.
+float InkOverhang(const std::wstring& shaped, float px) {
+    if (shaped.empty()) return 0.0f;
+    float scale = px * kTextScale / 2048.0f;
+    float extra = 0.0f;
+    // the first and the last non-space glyph carry the visible overhang
+    for (int pass = 0; pass < 2; pass++) {
+        wchar_t c = pass == 0 ? shaped.front() : shaped.back();
+        if (c == L' ') continue;
+        float ink = 0, adv = 0;
+        if (!GlyphInk((unsigned)c, &ink, &adv)) continue;
+        float over = (ink - adv) * scale;
+        if (over > 0) extra += over;
+    }
+    return extra;
+}
+
+float InkOverhangPublic(const std::wstring& shaped, float px) { return InkOverhang(shaped, px); }
 
 gd::Font* GetFont(float px) {
     px *= kTextScale;
@@ -413,6 +573,23 @@ float CharAdvance(gd::Graphics& g, const gd::Font* f, float px, wchar_t c) {
     };
     static std::map<Key, float> cache;
     Key k{(int)(px * 4.0f), (unsigned)c};
+    // The space needs its own value: MeasureString right-trims a trailing space,
+    // so the prefix trick would report 0 and words would be painted on top of
+    // each other (that is what made the phone book and the captions unreadable).
+    // The font's own 'space' glyph (469/2048 em) is used at the requested size.
+    if (c == L' ' || c == 0xA0) {
+        auto it0 = cache.find(k);
+        if (it0 != cache.end()) return it0->second;
+        float sp = 0;
+        gd::FontFamily fam;
+        if (f && f->GetFamily(&fam) == gd::Ok) {
+            float em = (float)fam.GetEmHeight(gd::FontStyleRegular);
+            if (em > 0) sp = f->GetSize() * 469.0f / 2048.0f;
+        }
+        if (sp <= 0) sp = px * kTextScale * 0.23f;   // 469/2048 of the pixel size
+        cache[k] = sp;
+        return sp;
+    }
     auto it = cache.find(k);
     if (it != cache.end()) return it->second;
     // MeasureString adds a fixed padding to every call, so a single character
@@ -454,12 +631,15 @@ void PaintRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s, float p
     gd::FontFamily family;
     f->GetFamily(&family);
     gd::StringFormat fmt;          // generic typographic: no wrapping, no direction
+
+    // One contiguous run, filled once: the advances come from the same table the
+    // layout measured with, so the painted string is exactly as wide as its box.
     gd::GraphicsPath path;
     float cx = x;
     for (wchar_t c : s) {
         wchar_t unit[2] = {c, 0};
-        gd::PointF origin(cx, baseline);
-        path.AddString(unit, 1, &family, f->GetStyle(), f->GetSize(), origin, &fmt);
+        path.AddString(unit, 1, &family, f->GetStyle(), f->GetSize(), gd::PointF(cx, baseline),
+                       &fmt);
         cx += CharAdvance(g, f, px, c);
     }
     g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
@@ -485,6 +665,17 @@ void Text(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float
     float x = box.X;
     if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
     else if (align == AlignRight) x = box.X + box.Width - m.width;
+    // Persian letters carry their tail on the left of the last glyph; without a
+    // little room that tail lands outside the card and looks like clipped text.
+    // The whole run is shifted (never re-measured) so its ink stays inside.
+    float ink = InkOverhangPublic(shaped, px);
+    if (ink > 0.5f) {
+        if (align == AlignLeft) {
+            x += std::min(ink, std::max(0.0f, box.Width - m.width));
+        } else if (align == AlignRight) {
+            x -= std::min(ink, std::max(0.0f, box.Width - m.width));
+        }
+    }
     float baseline = verticalCenter ? box.Y + box.Height * 0.5f + (m.ascent - m.cell) * 0.5f
                                     : box.Y + m.ascent;
     PaintRun(g, f, shaped, px, x, baseline, color);
@@ -512,7 +703,9 @@ gd::RectF Measure(gd::Graphics& g, const std::wstring& text, float px) {
         return out.Width;
     });
     RunLayout m = LayoutRun(g, f, shaped, px);
-    return gd::RectF(0, 0, m.width, m.cell);
+    // widen by the ink the extreme glyphs need, so anything centred with this
+    // width keeps its tail inside the available space
+    return gd::RectF(0, 0, m.width + InkOverhangPublic(shaped, px), m.cell);
 }
 
 } // namespace ui

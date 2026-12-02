@@ -52,7 +52,10 @@ struct AppState {
 };
 
 AppState& App();
-void ShowAppMenu(HWND hwnd);   // hamburger menu in the title bar
+void ShowAppMenu(HWND hwnd);
+// HKCU\...\Run entry that starts the app (in the tray) with Windows;
+// implemented in screen_settings.cpp and applied at start-up.
+void SetStartWithWindows(bool enable);
 void HideReminderPopup();      // close the "azan is near" window
 
 // screens

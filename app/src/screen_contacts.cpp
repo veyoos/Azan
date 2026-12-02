@@ -215,10 +215,13 @@ void DrawDetail(gd::Graphics& g, const gd::RectF& r) {
         if (value.empty()) return;
         gd::RectF row(x, y, w, a.S(40));
         ui::InsetPanel(g, row, a.S(12));
-        ui::Text(g, label, gd::RectF(row.X + a.S(14), row.Y, a.S(64), row.Height), a.S(11),
+        // label on the left, value on the right; both keep a margin from the
+        // rounded border so no letter is cut by the panel edge
+        ui::Text(g, label, gd::RectF(row.X + a.S(16), row.Y, a.S(60), row.Height), a.S(11),
                  Th().textSoft, ui::AlignLeft);
-        ui::Text(g, value, gd::RectF(row.X + a.S(158), row.Y, row.Width - a.S(172), row.Height),
-                 a.S(13), Th().text, ui::AlignRight);
+        ui::Text(g, value,
+                 gd::RectF(row.X + a.S(84), row.Y, row.Width - a.S(104), row.Height), a.S(13),
+                 Th().text, ui::AlignRight);
         y += a.S(46);
     };
     infoRow(L"همراه", c.phone);

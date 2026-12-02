@@ -37,7 +37,7 @@
 // ---- application identity -------------------------------------------------
 #define APP_NAME      L"اذان‌یار"
 #define APP_NAME_LAT  L"AzanYar"
-#define APP_VERSION   L"1.0.5"
+#define APP_VERSION   L"1.0.6"
 #define APP_AUTHOR    L"معین فرزان"
 #define APP_AUTHOR_LAT L"Moien Farzan"
 #define APP_ID        L"MoienFarzan.AzanYar"
@@ -106,7 +106,7 @@ struct Settings {
     bool   showHijri   = true;
     bool   convertDigits = true;
     int    theme       = 0;         // 0 = light neumorphism, 1 = dark
-    bool   startWithWindows = false;
+    bool   startWithWindows = true;      // start with Windows by default
     bool   minimizeToTray = true;
     bool   showOccasions = true;
 

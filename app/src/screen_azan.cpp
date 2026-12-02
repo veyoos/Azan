@@ -238,13 +238,14 @@ void DrawSchedule(gd::Graphics& g, const gd::RectF& r) {
     PrayerTimes t = TodayTimes();
     int now = NowMinutes();
     float y = r.Y + a.S(58);
-    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_ASR, P_SUNSET, P_MAGHRIB, P_ISHA};
+    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_SUNSET, P_MAGHRIB};
+    const int kRows = 5;                        // sunrise/sunset rows are informational
     float avail = r.Y + r.Height - a.S(30) - y;
-    float rowH = std::min(a.S(28), avail / 7.0f);
-    for (int i = 0; i < 7; i++) {
+    float rowH = std::min(a.S(28), avail / (float)kRows);
+    for (int i = 0; i < kRows; i++) {
         int idx = order[i];
         int slot = -1;
-        for (int s = 0; s < 4; s++)
+        for (int s = 0; s < 3; s++)
             if (SlotPrayerIndex(s) == idx) slot = s;
         gd::RectF row(x, y, w, rowH - a.S(2));
         bool playing = (slot >= 0 && a.playingSlot == slot);

@@ -60,12 +60,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Moien Farzan"
             VALUE "FileDescription",  "AzanYar - Prayer times, Persian calendar and contacts"
-            VALUE "FileVersion",      "1.0.5.0"
+            VALUE "FileVersion",      "1.0.6.0"
             VALUE "InternalName",     "AzanYar"
             VALUE "LegalCopyright",   "Copyright (C) 2026 Moien Farzan"
             VALUE "OriginalFilename", "AzanYar.exe"
             VALUE "ProductName",      "AzanYar"
-            VALUE "ProductVersion",   "1.0.5"
+            VALUE "ProductVersion",   "1.0.6"
             VALUE "Comments",         "Offline desktop app. Author: Moien Farzan"
         END
     END

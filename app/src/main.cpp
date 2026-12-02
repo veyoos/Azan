@@ -931,6 +931,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
     App().scale = gDpi / 96.0f;
 
     LoadSettings();
+    // keep the Windows start-up entry in sync with the saved setting (it is on by
+    // default, so a fresh installation starts with Windows without the user having
+    // to visit the settings page)
+    SetStartWithWindows(Cfg().startWithWindows);
     // first run (or a settings file from an older city list): use the default city
     if (!Cfg().manualLocation && Cfg().cityIndex < 0) Cfg().cityIndex = kDefaultCity;
     SetTheme(Cfg().theme);

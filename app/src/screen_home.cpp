@@ -52,15 +52,15 @@ void DrawPrayerList(gd::Graphics& g, const gd::RectF& r) {
     PrayerTimes t = TodayTimes();
     int now = NowMinutes();
     int next = NextPrayerIndex(t, now);
-    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_ASR, P_SUNSET, P_MAGHRIB, P_ISHA,
-                                P_MIDNIGHT};
+    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_SUNSET, P_MAGHRIB, P_MIDNIGHT};
     float top = r.Y + a.S(74);
-    float rowH = (r.Height - (top - r.Y) - a.S(74)) / 8.0f;
+    const int kRows = 6;
+    float rowH = (r.Height - (top - r.Y) - a.S(64)) / (float)kRows;
     int highlightSlot = -1;
-    for (int s = 0; s < 4; s++)
+    for (int s = 0; s < 3; s++)
         if (SlotPrayerIndex(s) == next) highlightSlot = s;
 
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < kRows; i++) {
         int idx = order[i];
         gd::RectF row(r.X + a.S(18), top + i * rowH, r.Width - a.S(36), rowH - a.S(4));
         bool isNext = (idx == next);

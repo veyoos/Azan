@@ -160,33 +160,40 @@ void DrawMonthHeader(gd::Graphics& g, const gd::RectF& r) {
     // Right-to-left: the navigation cluster sits on the right edge and the title
     // takes the remaining space on the left, so nothing can overlap even when the
     // window is narrow.
-    const int kButtons = 5;
-    float cluster = kButtons * btn + (kButtons - 1) * gap;
+    // ---------------------------------------------------------------
+    //  Month / year navigation, right to left:
+    //
+    //      [ امروز ] [ ماه قبل ‹ ] [ › ماه بعد ] [ سال قبل ‹ ] [ › سال بعد ]
+    //
+    //  Every button says what it does, so it is no longer a guessing game which
+    //  pair of arrows moves the month and which one moves the year.  Reading
+    //  right to left the row starts with "today" and then walks outwards in time
+    //  (previous before next, month before year).
+    // ---------------------------------------------------------------
     float bx = r.X + r.Width - a.S(14);
-    auto buttonAt = [&](gd::RectF b, int icon) {
-        return ui::Button(g, b, L"", 12, false, true, icon);
+    auto navButton = [&](const std::wstring& label, int icon, float width) {
+        gd::RectF b(bx - width, y, width, btn);
+        bx = b.X - gap;
+        return ui::Button(g, b, label, a.S(11), false, false, icon);
     };
-    // Reading right to left the row is:  امروز | سال | -> <- | سال -> <-
-    // (the outer pair steps the month, the inner pair the year).  Every button is
-    // positioned from the previous one, so nothing can overlap or leave the card.
-    gd::RectF b5(bx - btn, y, btn, btn); bx = b5.X - gap;
-    if (buttonAt(b5, ui::IcoNext)) { ShiftMonth(a, -1); a.needRepaint = true; }
-    gd::RectF b4(bx - btn, y, btn, btn); bx = b4.X - gap;
-    if (buttonAt(b4, ui::IcoPrev)) { ShiftMonth(a, 1); a.needRepaint = true; }
-    gd::RectF yearR(bx - a.S(64), y, a.S(64), btn); bx = yearR.X - gap;
-    ui::Text(g, L"سال " + util::FaDigits(a.calView.y), yearR, a.S(12), Th().textSoft,
-             ui::AlignCenter);
-    gd::RectF b2(bx - btn, y, btn, btn); bx = b2.X - gap;
-    if (buttonAt(b2, ui::IcoPrev)) {
-        a.calView.y = std::min(kMaxYear, a.calView.y + 1);
-        a.needRepaint = true;
-    }
-    gd::RectF b1(bx - btn, y, btn, btn); bx = b1.X - gap;
-    if (buttonAt(b1, ui::IcoNext)) {
+    if (navButton(L"سال بعد", ui::IcoNext, a.S(78))) {
         a.calView.y = std::max(kMinYear, a.calView.y - 1);
         a.needRepaint = true;
     }
-    gd::RectF todayR(bx - a.S(64), y, a.S(64), btn);
+    if (navButton(L"سال قبل", ui::IcoPrev, a.S(78))) {
+        a.calView.y = std::min(kMaxYear, a.calView.y + 1);
+        a.needRepaint = true;
+    }
+    if (navButton(L"ماه بعد", ui::IcoNext, a.S(78))) {
+        ShiftMonth(a, -1);
+        a.needRepaint = true;
+    }
+    if (navButton(L"ماه قبل", ui::IcoPrev, a.S(78))) {
+        ShiftMonth(a, 1);
+        a.needRepaint = true;
+    }
+    gd::RectF todayR(bx - a.S(62), y, a.S(62), btn);
+    bx = todayR.X - gap;
     if (ui::Button(g, todayR, L"امروز", a.S(12))) {
         a.calView = cal::Today();
         a.selected = cal::Today();
@@ -195,7 +202,8 @@ void DrawMonthHeader(gd::Graphics& g, const gd::RectF& r) {
     }
 
     // Title + Gregorian range on the left half.
-    float titleW = r.Width - cluster - a.S(120);
+    float used = r.X + r.Width - a.S(14) - bx;      // width of the button cluster
+    float titleW = r.Width - used - a.S(34);
     if (titleW < a.S(150)) titleW = a.S(150);
     gd::RectF titleArea(r.X + a.S(16), r.Y + a.S(6), titleW, r.Height * 0.44f);
     ui::Text(g, cal::JalaliMonthName(a.calView.m) + L" " + util::FaDigits(a.calView.y), titleArea,
@@ -306,10 +314,9 @@ void DrawDayDetails(gd::Graphics& g, const gd::RectF& r) {
     ui::Divider(g, x, x + w, py - a.S(8));
     ui::Text(g, L"اوقات شرعی " + CurrentLocation().name, gd::RectF(x, py, w, a.S(20)), a.S(12),
              Th().textSoft, ui::AlignRight);
-    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_ASR, P_SUNSET, P_MAGHRIB, P_ISHA,
-                                P_MIDNIGHT};
+    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_SUNSET, P_MAGHRIB, P_MIDNIGHT};
     float cw = w / 2.0f;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 6; i++) {
         int col = i % 2, row = i / 2;
         gd::RectF cell(x + w - (col + 1) * cw - a.S(4), py + a.S(22) + row * a.S(23),
                        cw - a.S(8), a.S(21));

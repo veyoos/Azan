@@ -1,1 +1,1 @@
-45176a68869676f66113ca3b114f4d686904403e3fd4aa8cd5c7c35ba086b600  AzanYar-Setup-1.0.5.exe
+f5fc1ed0b40b3fe64e6bf3af4139aa95768cbd6968e3bdcac3c72e1fe0716a41  AzanYar-Setup-1.0.6.exe

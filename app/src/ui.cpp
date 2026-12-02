@@ -107,7 +107,7 @@ bool Button(gd::Graphics& g, const gd::RectF& r, const std::wstring& label, floa
         Icon(g, ir, icon, tc);
     } else if (icon != 0) {
         float tw = Measure(g, label, px).Width;
-        float s = px * 0.95f;
+        float s = px * 1.15f;          // a touch bigger so the glyph reads as an icon
         float total = tw + s + 8;
         float sx = r.X + (r.Width - total) / 2;
         Icon(g, gd::RectF(sx, r.Y + (r.Height - s) / 2, s, s), icon, tc);

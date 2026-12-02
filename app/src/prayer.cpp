@@ -204,10 +204,8 @@ std::wstring PrayerName(int idx) {
         case P_FAJR: return L"اذان صبح";
         case P_SUNRISE: return L"طلوع آفتاب";
         case P_DHUHR: return L"اذان ظهر";
-        case P_ASR: return L"اذان عصر";
         case P_SUNSET: return L"غروب آفتاب";
         case P_MAGHRIB: return L"اذان مغرب";
-        case P_ISHA: return L"اذان عشا";
         case P_MIDNIGHT: return L"نیمه‌شب شرعی";
     }
     return L"";
@@ -323,8 +321,8 @@ int NowSeconds() {
 }
 
 int NextPrayerIndex(const PrayerTimes& t, int nowMin) {
-    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_ASR, P_SUNSET, P_MAGHRIB, P_ISHA, P_MIDNIGHT};
-    for (int i = 0; i < 8; i++)
+    static const int order[] = {P_FAJR, P_SUNRISE, P_DHUHR, P_SUNSET, P_MAGHRIB, P_MIDNIGHT};
+    for (int i = 0; i < 6; i++)
         if (t.minutes[order[i]] > nowMin) return order[i];
     return P_FAJR;
 }

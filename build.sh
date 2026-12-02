@@ -93,7 +93,7 @@ build_app() {
     cp installer/license-fa.txt "$APP/" 2>/dev/null || true
     cp "installer/راهنما.txt" "$APP/" 2>/dev/null || true
     cp LICENSE-THIRD-PARTY.txt "$APP/" 2>/dev/null || true
-    printf 'AzanYar 1.0.5\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
+    printf 'AzanYar 1.0.6\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
 }
 
 build_installer() {

@@ -4,7 +4,10 @@ namespace {
 
 bool  gCityPanelOpen = false;
 float gScrollCity = 0;
+}  // namespace
 
+// Definition of the helper declared in app.h (it used to be a file-local function,
+// which is why the start-up call could not link).
 void SetStartWithWindows(bool enable) {
     HKEY key = nullptr;
     const wchar_t* runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -21,6 +24,7 @@ void SetStartWithWindows(bool enable) {
     RegCloseKey(key);
 }
 
+namespace {
 // ---- city / location column ------------------------------------------------
 void DrawLocationCard(gd::Graphics& g, const gd::RectF& r) {
     AppState& a = App();

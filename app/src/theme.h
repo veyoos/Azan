@@ -62,6 +62,8 @@ void Text(gd::Graphics& g, const std::wstring& utf8Text, const gd::RectF& box, f
 void TextRaw(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
              const gd::Color& color, Align align = AlignCenter, bool verticalCenter = true);
 gd::RectF Measure(gd::Graphics& g, const std::wstring& text, float px);
+// extra ink width (px) that the first/last glyph of `shaped` needs beyond its advance
+float InkOverhangPublic(const std::wstring& shaped, float px);
 
 // gradient helpers
 gd::Color Blend(const gd::Color& a, const gd::Color& b, float t);

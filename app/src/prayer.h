@@ -3,8 +3,13 @@
 #include "common.h"
 #include "dates.h"
 
-enum PrayerId { P_FAJR = 0, P_SUNRISE = 1, P_DHUHR = 2, P_ASR = 3, P_SUNSET = 4,
-                P_MAGHRIB = 5, P_ISHA = 6, P_MIDNIGHT = 7, P_COUNT = 8 };
+// Five times are shown (the user asked for the Asr and Isha azan rows to be
+// removed): fajr, sunrise, dhuhr, sunset, maghrib (+ the Islamic midnight used by
+// the countdown).  The ids keep their old numbers so saved settings stay valid.
+enum PrayerId {
+    P_FAJR = 0, P_SUNRISE = 1, P_DHUHR = 2, P_ASR = 3, P_SUNSET = 4,
+    P_MAGHRIB = 5, P_ISHA = 6, P_MIDNIGHT = 7, P_COUNT = 8
+};
 
 struct City {
     const wchar_t* name;

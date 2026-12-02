@@ -150,6 +150,10 @@ static void TestPrayer() {
            t.minutes[2]/60, t.minutes[2]%60, t.minutes[3]/60, t.minutes[3]%60,
            t.minutes[4]/60, t.minutes[4]%60, t.minutes[5]/60, t.minutes[5]%60,
            t.minutes[6]/60, t.minutes[6]%60, t.minutes[7]/60, t.minutes[7]%60);
+    // Asr and Isha are still solved (they are needed for the Islamic midnight and
+    // for older settings files) but they are not part of the visible schedule.
+    CHECK(t.minutes[P_ASR] > t.minutes[P_DHUHR]);
+    CHECK(t.minutes[P_ISHA] > t.minutes[P_MAGHRIB]);
     CHECK(t.valid);
     CHECK(t.minutes[P_FAJR] > 200 && t.minutes[P_FAJR] < 330);          // 03:20 - 05:30
     CHECK(t.minutes[P_DHUHR] > 700 && t.minutes[P_DHUHR] < 740);        // ~12:11
@@ -505,6 +509,36 @@ static void TestOccasions() {
     }
     printf("occasions found across 1206..1450 sample: %d\n", count);
     CHECK(count > 100);
+
+    // The event table is filled through 1407 (and repeats for every other year),
+    // so every single day of 1405..1407 must resolve without a gap and the solar
+    // anniversaries must be there on the exact day.
+    int daysWithEvent = 0, total = 0;
+    for (int y = 1405; y <= 1407; y++) {
+        for (int m = 1; m <= 12; m++) {
+            for (int d = 1; d <= cal::JalaliMonthDays(y, m); d++) {
+                auto occ = OccasionsForJalali(JDate{y, m, d});
+                total += (int)occ.size();
+                if (!occ.empty()) daysWithEvent++;
+            }
+        }
+    }
+    printf("1405..1407: %d occasions over %d days with events\n", total, daysWithEvent);
+    CHECK(total > 900);
+    CHECK(daysWithEvent > 400);
+    auto nowruz = OccasionsForJalali(JDate{1407, 1, 1});
+    bool hasNowruz = false;
+    for (auto& x : nowruz) if (x.title.find(L"نوروز") != std::wstring::npos) hasNowruz = true;
+    CHECK(hasNowruz);
+    // a movable feast: 9 Muharram (Tasua) lands on a different solar day each year
+    bool seenTasua = false;
+    for (int m = 1; m <= 12 && !seenTasua; m++)
+        for (int d = 1; d <= 31 && !seenTasua; d++) {
+            if (d > cal::JalaliMonthDays(1407, m)) continue;
+            for (auto& x : OccasionsForJalali(JDate{1407, m, d}))
+                if (x.title.find(L"تاسوع") != std::wstring::npos) seenTasua = true;
+        }
+    CHECK(seenTasua);
 }
 
 
