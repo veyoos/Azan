@@ -45,4 +45,4 @@
 Get-FileHash .\AzanYar-Setup-1.0.5.exe -Algorithm SHA256
 ```
 
-`SHA-256`: `eb93675e57db72fa9098868c51f5f32abfd961dc7dc33e84de7a78d22e33b708`
+`SHA-256`: `45176a68869676f66113ca3b114f4d686904403e3fd4aa8cd5c7c35ba086b600`

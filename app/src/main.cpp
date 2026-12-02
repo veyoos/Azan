@@ -966,7 +966,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
     // (minimise / maximise / close in the top right corner) is removed: a popup
     // frame with a thick frame keeps resizing and the drop shadow while showing no
     // system buttons at all.
-    gWnd = CreateWindowExW(0, kClassName, L"اذان‌یار — اوقات شرعی، تقویم و دفترچه تلفن",
+    // WS_EX_APPWINDOW keeps the taskbar button and Alt+Tab entry that a plain
+    // popup window would otherwise lose.
+    gWnd = CreateWindowExW(WS_EX_APPWINDOW, kClassName,
+                           L"اذان‌یار — اوقات شرعی، تقویم و دفترچه تلفن",
                            WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX |
                                WS_CLIPCHILDREN,
                            (sw - w) / 2, (sh - h) / 2, w, h, nullptr, nullptr, hInst, nullptr);

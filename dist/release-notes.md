@@ -1,8 +1,8 @@
 # اذان‌یار ۱٫۰٫۵ — AzanYar 1.0.5
 
-**[⬇ دانلود AzanYar-Setup-1.0.5.exe (۱۹٫۵ مگابایت)](https://github.com/veyoos/Azan/raw/arena/b949fa4e-azan/dist/AzanYar-Setup-1.0.5.exe)**
+**[⬇ دانلود AzanYar-Setup-1.0.5.exe (۱۹٫۶ مگابایت)](https://github.com/veyoos/Azan/raw/arena/b949fa4e-azan/dist/AzanYar-Setup-1.0.5.exe)**
 
-`SHA-256`: `eb93675e57db72fa9098868c51f5f32abfd961dc7dc33e84de7a78d22e33b708`
+`SHA-256`: `45176a68869676f66113ca3b114f4d686904403e3fd4aa8cd5c7c35ba086b600`
 
 
 نسخه تازه با اصلاح چیدمان، تقویم امروز، سه نوبت اذان و آیکون‌های سه‌بعدی.
@@ -50,4 +50,4 @@
 Get-FileHash .\AzanYar-Setup-1.0.5.exe -Algorithm SHA256
 ```
 
-`SHA-256`: `eb93675e57db72fa9098868c51f5f32abfd961dc7dc33e84de7a78d22e33b708`
+`SHA-256`: `45176a68869676f66113ca3b114f4d686904403e3fd4aa8cd5c7c35ba086b600`
