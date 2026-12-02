@@ -71,6 +71,7 @@ namespace ui {
 namespace {
 
 std::map<int, gd::Font*> gFonts;
+std::map<int, gd::Font*> gPixelFonts;
 std::map<uint32_t, gd::SolidBrush*> gBrushes;
 std::map<uint64_t, gd::Pen*> gPens;
 gd::StringFormat* gCenter = nullptr;
@@ -85,6 +86,8 @@ uint32_t Key(const gd::Color& c) { return c.GetValue(); }
 void ClearCache() {
     for (auto& p : gFonts) delete p.second;
     gFonts.clear();
+    for (auto& p : gPixelFonts) delete p.second;
+    gPixelFonts.clear();
     for (auto& p : gBrushes) delete p.second;
     gBrushes.clear();
     for (auto& p : gPens) delete p.second;
@@ -124,6 +127,18 @@ gd::Font* GetFont(float px) {
 }
 
 gd::Font* GetFontPx(float px) { return GetFont(px); }
+
+// Same face and size as GetFont(), but in *pixel* units.  GetMetrics() and
+// GetSize() then report pixels, which is what the glyph placement below needs.
+gd::Font* GetPixelFont(float px) {
+    px *= kTextScale;
+    int key = (int)(px * 4.0f);
+    auto it = gPixelFonts.find(key);
+    if (it != gPixelFonts.end()) return it->second;
+    gd::Font* f = new gd::Font(L"BYekan Azan", px, gd::FontStyleRegular, gd::UnitPixel);
+    gPixelFonts[key] = f;
+    return f;
+}
 
 gd::SolidBrush* Brush(const gd::Color& c) {
     uint32_t k = Key(c);
@@ -363,44 +378,136 @@ void ConvexButton(gd::Graphics& g, const gd::RectF& r, float radius, bool presse
     }
 }
 
+namespace {
+
+// ---------------------------------------------------------------------------
+//  Glyph level text output
+//
+//  Every string the UI draws has already been shaped into Arabic presentation
+//  forms and arranged in *visual* order by shp::Shape().  Graphics::DrawString
+//  is not usable for that: the GDI+ text engine runs the platform bidi and
+//  shaping passes over whatever it is handed, so it re-orders (and mirrors) the
+//  runs we already laid out.  That is what turned every Persian line into
+//  correctly shaped but reverse-spelled text ("هچن‌ها") on real Windows while a
+//  left-to-right rasteriser showed it perfectly.
+//
+//  DrawDriverString() draws each entry of the array at the position given, with
+//  no bidi and no shaping of its own, so the result is exactly what the shaper
+//  produced - on every Windows locale and in the preview harness alike.
+// ---------------------------------------------------------------------------
+
+// UTF-16 buffer for GDI+.  wchar_t is 2 bytes on Windows but 4 on the preview
+// host, so the string is converted instead of being reinterpreted.
+std::vector<unsigned short> Utf16(const std::wstring& s) {
+    std::vector<unsigned short> out;
+    out.reserve(s.size());
+    for (wchar_t c : s) out.push_back((unsigned short)(c & 0xFFFF));
+    return out;
+}
+
+struct RunLayout {
+    std::vector<gd::PointF> positions;   // one entry per character
+    float width = 0.0f;
+    float ascent = 0.0f;                 // pixels above the baseline
+    float cell = 0.0f;                   // ascent + descent, in pixels
+};
+
+// Lays out one already-ordered run.  The Graphics method requires a brush, so it
+// is handed a fully transparent one: the glyph positions are filled in but
+// nothing visible is painted.
+RunLayout LayoutRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s,
+                    const gd::Color& color) {
+    RunLayout out;
+    if (s.empty() || !f) return out;
+    out.positions.assign(s.size(), gd::PointF(0, 0));
+    std::vector<unsigned short> units = Utf16(s);
+    gd::SolidBrush probe(gd::Color(0, color.GetR(), color.GetG(), color.GetB()));
+    g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
+    g.DrawDriverString(units.data(), (INT)units.size(), f, &probe, out.positions.data(),
+                       gd::DriverStringOptionsCmapLookup, nullptr);
+    if (out.positions.size() >= 1) out.width = out.positions.back().X;
+    // The family reports metrics in font design units; scaling by the em size
+    // gives pixels, which is what the placement below works in.
+    gd::FontFamily family;
+    f->GetFamily(&family);
+    float em = (float)family.GetEmHeight(gd::FontStyleRegular);
+    float scale = em > 0 ? f->GetSize() / em : 1.0f;
+    out.ascent = (float)family.GetCellAscent(gd::FontStyleRegular) * scale;
+    float descent = (float)family.GetCellDescent(gd::FontStyleRegular) * scale;
+    out.cell = out.ascent + descent;
+    return out;
+}
+
+// Paints an ordered run whose left edge sits at `x`; `baseline` is the y of the
+// text baseline.  DrawDriverString places every glyph exactly where it is told
+// to, without bidi or shaping of its own, so what appears on screen is precisely
+// the sequence the shaper produced.
+void PaintRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s,
+              const std::vector<gd::PointF>& pos, float x, float baseline,
+              const gd::Color& color) {
+    if (s.empty() || !f) return;
+    std::vector<gd::PointF> points = pos;
+    for (size_t i = 0; i < points.size(); i++) {
+        points[i].X += x;
+        points[i].Y += baseline;
+    }
+    std::vector<unsigned short> units = Utf16(s);
+    g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
+    g.DrawDriverString(units.data(), (INT)units.size(), f, Brush(color), points.data(),
+                       gd::DriverStringOptionsCmapLookup, nullptr);
+}
+
+// Vertical placement shared by every text call: the visual centre of the line
+// (baseline - ascent .. baseline + descent) is centred in the box.
+float BaselineFor(const RunLayout& m, const gd::RectF& box, bool verticalCenter) {
+    if (!verticalCenter) return box.Y + m.ascent;
+    return box.Y + box.Height * 0.5f + m.ascent - m.cell * 0.5f;
+}
+
+} // namespace
+
 void Text(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
           const gd::Color& color, Align align, bool verticalCenter) {
-    gd::Font* f = GetFont(px);
+    gd::Font* f = GetPixelFont(px);
     std::wstring shaped = shp::Shape(text, [&](const std::wstring& s) {
         gd::RectF b(0, 0, 5000, 500);
         gd::RectF out;
-        g.MeasureString(s.c_str(), (INT)s.size(), f, b, &out);
+        g.MeasureString(s.c_str(), (INT)s.size(), GetFont(px), b, &out);
         return out.Width;
     });
-    gd::StringFormat* fmt = align == AlignRight ? RightFormat()
-                            : align == AlignLeft ? LeftFormat()
-                                                 : (verticalCenter ? CenterFormat() : CenterTopFormat());
-    g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
-    g.DrawString(shaped.c_str(), (INT)shaped.size(), f, box, fmt, Brush(color));
+    if (shaped.empty()) return;
+    // The old StringFormat used NoClip, so long labels overflow instead of being
+    // trimmed; callers that must fit measure the text first.
+    RunLayout m = LayoutRun(g, f, shaped, color);
+    const std::wstring& shown = shaped;
+    float x = box.X;
+    if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
+    else if (align == AlignRight) x = box.X + box.Width - m.width;
+    PaintRun(g, f, shown, m.positions, x, BaselineFor(m, box, verticalCenter), color);
 }
 
 void TextRaw(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
              const gd::Color& color, Align align, bool verticalCenter) {
-    gd::Font* f = GetFont(px);
-    gd::StringFormat* fmt = align == AlignRight ? RightFormat()
-                            : align == AlignLeft ? LeftFormat()
-                                                 : (verticalCenter ? CenterFormat() : CenterTopFormat());
-    g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
-    g.DrawString(text.c_str(), (INT)text.size(), f, box, fmt, Brush(color));
+    gd::Font* f = GetPixelFont(px);
+    if (text.empty()) return;
+    RunLayout m = LayoutRun(g, f, text, color);
+    const std::wstring& shown = text;
+    float x = box.X;
+    if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
+    else if (align == AlignRight) x = box.X + box.Width - m.width;
+    PaintRun(g, f, shown, m.positions, x, BaselineFor(m, box, verticalCenter), color);
 }
 
 gd::RectF Measure(gd::Graphics& g, const std::wstring& text, float px) {
-    gd::Font* f = GetFont(px);
+    gd::Font* f = GetPixelFont(px);
     std::wstring shaped = shp::Shape(text, [&](const std::wstring& s) {
         gd::RectF b(0, 0, 5000, 500);
         gd::RectF out;
-        g.MeasureString(s.c_str(), (INT)s.size(), f, b, &out);
+        g.MeasureString(s.c_str(), (INT)s.size(), GetFont(px), b, &out);
         return out.Width;
     });
-    gd::RectF b(0, 0, 5000, 500);
-    gd::RectF out;
-    g.MeasureString(shaped.c_str(), (INT)shaped.size(), f, b, &out);
-    return out;
+    RunLayout m = LayoutRun(g, f, shaped, gd::Color(255, 0, 0, 0));
+    return gd::RectF(0, 0, m.width, m.cell);
 }
 
 } // namespace ui

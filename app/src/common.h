@@ -37,7 +37,7 @@
 // ---- application identity -------------------------------------------------
 #define APP_NAME      L"اذان‌یار"
 #define APP_NAME_LAT  L"AzanYar"
-#define APP_VERSION   L"1.0.0"
+#define APP_VERSION   L"1.0.3"
 #define APP_AUTHOR    L"معین فرزان"
 #define APP_AUTHOR_LAT L"Moien Farzan"
 #define APP_ID        L"MoienFarzan.AzanYar"

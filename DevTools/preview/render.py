@@ -373,17 +373,24 @@ def draw_text(base, c):
     color = col(c['c']['c'])
     # the display list already holds visual order; draw left-to-right
     tw = ImageDraw.Draw(Image.new('RGBA', (8, 8))).textlength(_visual(text), font=f)
-    x = box[0] * SS
-    if c['al'] == 1:
-        x = (box[0] + (box[2] - tw / SS) / 2) * SS
-    elif c['al'] == 2:
-        x = (box[0] + box[2]) * SS - tw
     ascent, descent = f.getmetrics()
     th = ascent + descent
-    y = box[1] * SS + (box[3] * SS - th) / 2 if c['la'] == 1 else box[1] * SS
+    if c['al'] == 3:
+        # positioned glyph run (GDI+ DrawDriverString): the baseline is fixed by
+        # the caller, so the app decides the vertical placement of every run
+        x = box[0] * SS
+        y = box[1] * SS - ascent
+    else:
+        x = box[0] * SS
+        if c['al'] == 1:
+            x = (box[0] + (box[2] - tw / SS) / 2) * SS
+        elif c['al'] == 2:
+            x = (box[0] + box[2]) * SS - tw
+        y = box[1] * SS + (box[3] * SS - th) / 2 if c['la'] == 1 else box[1] * SS
     layer_img = Image.new('RGBA', base.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer_img)
-    d.text((round(x), round(y - descent * 0.15)), _visual(text), font=f, fill=color)
+    dy = 0 if c['al'] == 3 else -descent * 0.15
+    d.text((round(x), round(y + dy)), _visual(text), font=f, fill=color)
     clip = c.get('clip')
     if clip:
         m = clip_mask(base.size, clip)

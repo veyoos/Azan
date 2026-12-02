@@ -7,9 +7,10 @@ namespace {
 // مؤذن‌ها: نام نمایشی و فایل همراه برنامه
 struct Muezzin { const wchar_t* name; const wchar_t* file; const wchar_t* note; };
 const Muezzin kMuezzins[] = {
+    // first = the default muezzin (see kDefaultAzanRes in main.cpp)
+    {L"مهدی یراحی", L"azan/Mehdi-Yarrahi.mp3", L"اذان کامل با صدای مهدی یراحی (پیش‌فرض)"},
     {L"حسن رضائیان", L"azan/Hasan-Rezaeiyan.mp3", L"اذان کامل با صدای حسن رضائیان"},
     {L"کریم منصوری", L"azan/Karim-Mansori.mp3", L"اذان کامل با صدای کریم منصوری"},
-    {L"مهدی یراحی", L"azan/Mehdi-Yarrahi.mp3", L"اذان کامل با صدای مهدی یراحی"},
 };
 const int kMuezzinCount = 3;
 
@@ -180,7 +181,7 @@ void DrawEditorSettings(gd::Graphics& g, const gd::RectF& r) {
         audio::SetVolume(Cfg().volume);
         SaveSettings();
     }
-    ui::Text(g, util::FaDigits(Cfg().volume) + L"٪", gd::RectF(x, y, a.S(44), a.S(30)), a.S(12),
+    ui::Text(g, util::FaDigits(Cfg().volume) + L"%", gd::RectF(x, y, a.S(44), a.S(30)), a.S(12),
              Th().text, ui::AlignRight);
     y += a.S(40);
 
@@ -205,7 +206,7 @@ void DrawEditorSettings(gd::Graphics& g, const gd::RectF& r) {
         float bw2 = a.S(30);
         if (ui::Button(g, gd::RectF(x + bw2 + a.S(46), sy + a.S(2), bw2, a.S(26)), L"+", a.S(13)))
             { if (Cfg().preReminderMin < 60) { Cfg().preReminderMin++; SaveSettings(); } }
-        if (ui::Button(g, gd::RectF(x, sy + a.S(2), bw2, a.S(26)), L"−", a.S(13)))
+        if (ui::Button(g, gd::RectF(x, sy + a.S(2), bw2, a.S(26)), L"-", a.S(13)))
             { if (Cfg().preReminderMin > 1) { Cfg().preReminderMin--; SaveSettings(); } }
         ui::Text(g, util::FaDigits(Cfg().preReminderMin) + L" دقیقه",
                  gd::RectF(x + bw2 + a.S(4), sy, a.S(40), a.S(30)), a.S(12), Th().text);
@@ -264,7 +265,7 @@ void DrawSchedule(gd::Graphics& g, const gd::RectF& r) {
                  Th().textSoft, ui::AlignLeft);
         y += rowH;
     }
-    ui::Text(g, L"● اذان‌هایی که پخش خودکار دارند",
+    ui::Text(g, L"• اذان‌هایی که پخش خودکار دارند",
              gd::RectF(x, r.Y + r.Height - a.S(24), w, a.S(18)), a.S(10), Th().textSoft,
              ui::AlignCenter);
 }

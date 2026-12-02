@@ -36,6 +36,19 @@ UINT gDpi = 96;
 
 std::wstring AssetDir() { return util::JoinPath(util::ExeDir(), L"assets"); }
 
+// The media player (MCI) is happiest with a plain ASCII path: the user data
+// folder is often C:\Users\<Persian name>\AppData\..., and short (8.3) names are
+// frequently disabled on modern volumes.  Copies of the recordings are therefore
+// also made in a fixed ASCII folder under %LOCALAPPDATA%\Temp.
+std::wstring AsciiTempAudioDir() {
+    wchar_t buf[MAX_PATH * 2] = {0};
+    DWORD n = GetTempPathW(MAX_PATH * 2, buf);
+    std::wstring dir = (n && buf[0]) ? std::wstring(buf) : util::DataDir();
+    dir = util::JoinPath(dir, L"AzanYar");
+    util::MakeDirs(dir);
+    return dir;
+}
+
 // ---------------------------------------------------------------------------
 //  Embedded payload -> file (audio samples + font) so that the app also works
 //  when it is run from a directory where resources were not unpacked.
@@ -128,11 +141,59 @@ void EnsureBundledFiles() {
     }
 }
 
+// Plays a bundled recording, trying every safe location in turn: the extracted
+// copy in the data folder, the ASCII temp copy, then the assets next to the exe.
+bool PlayBundledSound(int resId, const wchar_t* name, int volume) {
+    std::wstring dataCopy = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"), name);
+    std::wstring tempCopy = util::JoinPath(AsciiTempAudioDir(), name);
+    std::wstring exeCopy = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), name);
+    std::wstring candidates[] = {dataCopy, tempCopy, exeCopy};
+    for (const std::wstring& c : candidates) {
+        if (!util::FileExists(c)) continue;
+        if (audio::PlayFile(c, volume)) return true;
+    }
+    // nothing usable on disk: unpack straight from the exe into the ASCII folder
+    if (ExtractResource(resId, tempCopy, L"BINARY") && audio::PlayFile(tempCopy, volume))
+        return true;
+    return false;
+}
+
+// The default muezzin for every prayer slot is Mehdi Yarrahi.
+constexpr int kDefaultAzanRes = IDA_AZAN_MEHDI;
+constexpr const wchar_t* kDefaultAzanName = L"Mehdi-Yarrahi.mp3";
+
+// Which embedded recording does this file name correspond to?  (-1 = custom)
+int FindBundledAzanId(const std::wstring& path) {
+    if (path.empty()) return -1;
+    size_t slash = path.find_last_of(L"\\/");
+    std::wstring name = slash == std::wstring::npos ? path : path.substr(slash + 1);
+    if (_wcsicmp(name.c_str(), L"Hasan-Rezaeiyan.mp3") == 0) return IDA_AZAN_HASAN;
+    if (_wcsicmp(name.c_str(), L"Karim-Mansori.mp3") == 0) return IDA_AZAN_KARIM;
+    if (_wcsicmp(name.c_str(), L"Mehdi-Yarrahi.mp3") == 0) return IDA_AZAN_MEHDI;
+    return -1;
+}
+
+// Salavat of Imam Reza, with the same fallbacks as the azan recordings.
+bool PlayBundledSalavat() {
+    const wchar_t* name = L"Salavat-Emam-Reza.mp3";
+    std::wstring dataCopy = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"), name);
+    std::wstring tempCopy = util::JoinPath(AsciiTempAudioDir(), name);
+    std::wstring exeCopy = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), name);
+    std::wstring candidates[] = {dataCopy, tempCopy, exeCopy};
+    for (const std::wstring& c : candidates)
+        if (util::FileExists(c) && audio::PlaySalavat(c, Cfg().salavatVolume)) return true;
+    if (ExtractResource(IDA_AZAN_SALAVAT, tempCopy, L"BINARY"))
+        return audio::PlaySalavat(tempCopy, Cfg().salavatVolume);
+    return false;
+}
+
 std::wstring DefaultAzanFile() {
     std::wstring inData = util::JoinPath(util::JoinPath(util::DataDir(), L"azans"),
-                                        L"Hasan-Rezaeiyan.mp3");
+                                        kDefaultAzanName);
     if (util::FileExists(inData)) return inData;
-    std::wstring p = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), L"Hasan-Rezaeiyan.mp3");
+    std::wstring inTemp = util::JoinPath(AsciiTempAudioDir(), kDefaultAzanName);
+    if (util::FileExists(inTemp)) return inTemp;
+    std::wstring p = util::JoinPath(util::JoinPath(AssetDir(), L"azan"), kDefaultAzanName);
     if (util::FileExists(p)) return p;
     return L"";
 }
@@ -311,7 +372,9 @@ void ShowReminderPopup(int slot) {
 
     if (Cfg().playSalavat) {
         std::wstring sal = SalavatFile();
-        if (util::FileExists(sal)) audio::PlaySalavat(sal, Cfg().salavatVolume);
+        if (!util::FileExists(sal) ||
+            !audio::PlaySalavat(sal, Cfg().salavatVolume))
+            PlayBundledSalavat();
     }
 }
 
@@ -370,21 +433,22 @@ static void AzanTickWorker() {
 void PlayAzanSlot(int slot) {
     AppState& a = App();
     std::wstring file = Cfg().azanFile[slot];
-    if (file.empty()) {
-        wchar_t k[32];
-        swprintf(k, 32, L"azan%dFile", slot);
-        (void)k;
+    // A path left over from an older install (an uninstalled folder, a deleted
+    // download) is not an error: the same muezzin is available inside the exe.
+    if (!file.empty() && !util::FileExists(file)) file.clear();
+    // The configured recording is tried first, then an embedded copy of the very
+    // same muezzin, so a moved/renamed file does not break the azan.
+    bool played = false;
+    if (!file.empty() && util::FileExists(file)) played = audio::PlayFile(file, Cfg().volume);
+    if (!played) {
+        int slotId = FindBundledAzanId(file);
+        int id = slotId >= 0 ? slotId : kDefaultAzanRes;
+        const wchar_t* name = id == IDA_AZAN_HASAN ? L"Hasan-Rezaeiyan.mp3"
+                             : id == IDA_AZAN_KARIM ? L"Karim-Mansori.mp3"
+                                                    : kDefaultAzanName;
+        played = PlayBundledSound(id, name, Cfg().volume);
     }
-    if (file.empty() || !util::FileExists(file)) {
-        // fall back to the bundled sample 1
-        std::wstring fallback = DefaultAzanFile();
-        if (util::FileExists(fallback)) file = fallback;
-    }
-    if (!util::FileExists(file)) {
-        a.Toast(L"فایل اذان برای این نوبت تنظیم نشده است");
-        return;
-    }
-    if (!audio::PlayFile(file, Cfg().volume)) {
+    if (!played) {
         a.Toast(audio::LastError().empty() ? L"پخش فایل اذان ممکن نشد" : audio::LastError());
         return;
     }

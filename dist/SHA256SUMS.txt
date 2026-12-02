@@ -1,1 +1,1 @@
-2041b42295317c6d7bdc94ac3d7fa23854b311fde96b42af537e96e980c58b53  AzanYar-Setup-1.0.2.exe
+ad8671efb615e4e26b74f555fdcd6f6ffee2ad8b5e3b7b45d3fd5194669b118a  AzanYar-Setup-1.0.3.exe

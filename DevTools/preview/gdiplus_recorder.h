@@ -266,6 +266,15 @@ public:
     Status SetColor(const Color& c) { color = c; return Ok; }
 };
 
+// Minimal FontFamily: the preview only needs metrics.  The numbers below are the
+// real ones from BYekan-Azan (hhea ascent 1360, descent 688, unitsPerEm 2048).
+class FontFamily {
+public:
+    unsigned short GetEmHeight(int) const { return 2048; }
+    unsigned short GetCellAscent(int) const { return 1360; }
+    unsigned short GetCellDescent(int) const { return 688; }
+};
+
 class Font {
 public:
     std::wstring family;
@@ -275,6 +284,15 @@ public:
         if (unit == UnitPoint) size = sz * 96.0f / 72.0f;   // convert to pixels for the dump
     }
     const std::wstring& GetFamily() const { return family; }
+    int GetFamily(FontFamily* out) const { if (out) *out = FontFamily(); return 0; }
+    // metrics the glyph-by-glyph drawing path asks for (px height == em height,
+    // so these stay simple ratios of the font size)
+    float GetSize() const { return size; }
+    void GetMetrics(float* ascent, float* descent, float* lineSpacing) const {
+        if (ascent) *ascent = size * 0.90f;
+        if (descent) *descent = size * 0.20f;
+        if (lineSpacing) *lineSpacing = size * 1.10f;
+    }
 };
 
 class StringFormat {
@@ -470,21 +488,63 @@ public:
                   ",\"u\":" + units + ",\"al\":" + al + ",\"la\":" + la + ",\"clip\":" + ClipJson() + "}");
         return Ok;
     }
+    // Rough per-character advance used by the dump: the real renderer measures the
+    // actual font, this only has to keep the layout close enough for review.
+    static float Advance(wchar_t c, const Font* font) {
+        if (c == L' ') return font->size * 0.30f;
+        if (c >= L'0' && c <= L'9') return font->size * 0.52f;
+        if (c >= 0x6F0 && c <= 0x6F9) return font->size * 0.52f;
+        if (c >= 0x660 && c <= 0x669) return font->size * 0.52f;
+        if (c == L':' || c == L'.') return font->size * 0.30f;
+        return font->size * 0.56f;
+    }
+
     Status MeasureString(const wchar_t* text, int length, const Font* font, const RectF& box,
                          RectF* out, const StringFormat* = nullptr, const RectF* = nullptr) {
         (void)length;
         (void)box;
         // very rough proportional estimate: the dump does its own layout
         float w = 0;
-        for (const wchar_t* q = text; *q; q++) {
-            wchar_t c = *q;
-            if (c == L' ') w += font->size * 0.30f;
-            else if (c >= L'0' && c <= L'9') w += font->size * 0.52f;
-            else if (c >= 0x6F0 && c <= 0x6F9) w += font->size * 0.52f;
-            else if (c == L':' || c == L'.') w += font->size * 0.30f;
-            else w += font->size * 0.56f;
-        }
+        for (const wchar_t* q = text; *q; q++) w += Advance(*q, font);
         if (out) *out = RectF(0, 0, w, font->size * 1.35f);
+        return Ok;
+    }
+
+    // Glyph-by-glyph output.  Every character is placed exactly where the caller
+    // asked for it; the renderer paints each one left to right, which mirrors what
+    // GDI+ does for the same call (no bidi, no shaping at this level).  The dumped
+    // "text" record is still what render.py understands, so the caption is drawn
+    // at the reported x instead of being laid out by the rasteriser.
+    Status DrawDriverString(const unsigned short* text, INT length, const Font* font, const Brush* brush,
+                            PointF* positions, INT flags, const void* = nullptr) {
+        (void)flags;
+        if (!text || !font || length <= 0) return Ok;
+        // Realise the run: fill in one advance per character, exactly like GDI+
+        // does before painting.  This also gives the caller the run width back.
+        if (positions) {
+            float x = positions[0].X;
+            float y = positions[0].Y;
+            for (INT i = 0; i < length; i++) {
+                positions[i] = PointF(x, y);
+                x += Advance(text[i], font);
+            }
+        }
+        // transparent brush: a placement pass, nothing to paint
+        if (brush && brush->color.GetA() == 0) return Ok;
+        std::string units = "[";
+        float x0 = 0.0f, y0 = 0.0f;
+        for (INT i = 0; i < length; i++) {
+            if (i) units += ",";
+            units += std::to_string((unsigned)text[i]);
+        }
+        units += "]";
+        x0 = positions ? positions[0].X : 0.0f;
+        y0 = positions ? positions[0].Y : 0.0f;   // baseline of the run
+        Rec::emit("{\"t\":\"text\",\"box\":[" + F(x0) + "," + F(y0) + "," + F(-1) + "," +
+                  F(font->size * 1.35f) + "],\"font\":\"" +
+                  std::string(font->family.begin(), font->family.end()) + "\",\"size\":" +
+                  F(font->size) + ",\"c\":" + BrushJson(brush) + ",\"u\":" + units +
+                  ",\"al\":3,\"la\":2,\"clip\":" + ClipJson() + "}");
         return Ok;
     }
 

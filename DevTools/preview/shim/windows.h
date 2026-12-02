@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <ctime>
 typedef unsigned int UINT;
+typedef unsigned short UINT16;
 typedef int INT;
 typedef unsigned int DWORD;
 #define CP_UTF8 65001

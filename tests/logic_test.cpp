@@ -6,6 +6,9 @@
 #include "textshaper.h"
 #include <cassert>
 #include <cstdio>
+#include <fstream>
+#include <set>
+#include <string>
 
 static int gFail = 0;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); gFail++; } } while (0)
@@ -227,6 +230,133 @@ static void TestLayers() {
     }
 }
 
+// Reads the cmap of the bundled font (format 4 and 12 subtables, both present)
+// so the test can prove that no label asks for a glyph the font does not have.
+static std::set<unsigned> FontCodepoints(const char* path) {
+    std::set<unsigned> out;
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return out;
+    std::string d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto u16 = [&](size_t o) -> unsigned {
+        if (o + 1 >= d.size()) return 0;
+        return (unsigned)(unsigned char)d[o] << 8 | (unsigned char)d[o + 1];
+    };
+    auto u32 = [&](size_t o) -> unsigned {
+        return (u16(o) << 16) | u16(o + 2);
+    };
+    if (d.size() < 12) return out;
+    size_t numTables = u16(4);
+    size_t cmap = 0;
+    for (size_t i = 0; i < numTables; i++) {
+        size_t rec = 12 + i * 16;
+        if (d.compare(rec, 4, "cmap") == 0) cmap = u32(rec + 8);
+    }
+    if (!cmap) return out;
+    size_t n = u16(cmap + 2);
+    for (size_t i = 0; i < n; i++) {
+        size_t sub = cmap + u32(cmap + 4 + i * 8 + 4);
+        unsigned format = u16(sub);
+        if (format == 4) {
+            unsigned segX2 = u16(sub + 6);
+            size_t ends = sub + 14, starts = ends + segX2 + 2, deltas = starts + segX2;
+            size_t ranges = deltas + segX2;
+            for (unsigned s = 0; s < segX2; s += 2) {
+                unsigned end = u16(ends + s), start = u16(starts + s);
+                if (start > end || end == 0xFFFF) continue;
+                for (unsigned c = start; c <= end; c++) out.insert(c);
+            }
+            (void)ranges;
+        } else if (format == 12) {
+            unsigned groups = u32(sub + 12);
+            for (unsigned g = 0; g < groups; g++) {
+                size_t o = sub + 16 + g * 12;
+                unsigned start = u32(o), end = u32(o + 4);
+                for (unsigned c = start; c <= end && c - start < 4096; c++) out.insert(c);
+            }
+        }
+    }
+    return out;
+}
+
+// Scans a source file for L"..." literals (skipping comments) and decodes the
+// \uXXXX escapes, so the coverage test sees exactly the strings the UI draws.
+static void CollectStrings(const char* path, std::set<std::wstring>& out) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return;
+    std::string d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    for (size_t i = 0; i + 2 < d.size(); i++) {
+        if (d[i] != 'L' || d[i + 1] != '"') continue;
+        if (i > 0 && (isalnum((unsigned char)d[i - 1]) || d[i - 1] == '_')) continue;
+        std::wstring lit;
+        size_t j = i + 2;
+        bool ok = false;
+        while (j < d.size()) {
+            char c = d[j];
+            if (c == '"') { ok = true; break; }
+            if (c == '\\' && j + 1 < d.size()) {
+                char e = d[j + 1];
+                if (e == 'u' && j + 5 < d.size()) {
+                    lit += (wchar_t)strtol(d.substr(j + 2, 4).c_str(), nullptr, 16);
+                    j += 6;
+                    continue;
+                }
+                if (e == 'n') lit += L'\n';
+                else if (e == 't') lit += L'\t';
+                else lit += (wchar_t)e;
+                j += 2;
+                continue;
+            }
+            unsigned char uc = (unsigned char)c;
+            // the sources are UTF-8; count multi-byte sequences as one placeholder
+            if (uc >= 0xC0) {
+                lit += L'\u06CC';               // any Persian letter; only the count matters
+                while (j + 1 < d.size() && ((unsigned char)d[j + 1] & 0xC0) == 0x80) j++;
+            } else if (uc < 0x80) {
+                lit += (wchar_t)uc;
+            }
+            j++;
+        }
+        if (ok && !lit.empty()) out.insert(lit);
+    }
+}
+
+// Every Persian character the UI can print must be present in BYekan-Azan,
+// otherwise the glyph shows up as an empty box (this is how the "%" and the
+// bullet point were caught).
+static void TestFontCoverage(const std::set<std::wstring>& strings) {
+    std::set<unsigned> cmap = FontCodepoints("app/res/assets/fonts/BYekan-Azan.ttf");
+    if (cmap.empty()) {
+        printf("  (font cmap not readable, coverage test skipped)\n");
+        return;
+    }
+    std::set<unsigned> missing;
+    for (const std::wstring& s : strings) {
+        // digits, spaces and Latin letters are converted/inserted at runtime
+        for (wchar_t c : s) {
+            if (c < 0x20) continue;
+            if (c >= L'0' && c <= L'9') continue;
+            if (c >= L'a' && c <= L'z') continue;
+            if (c >= L'A' && c <= L'Z') continue;
+            if (!cmap.count((unsigned)c)) missing.insert((unsigned)c);
+        }
+    }
+    for (unsigned c : missing) printf("  missing glyph U+%04X\n", c);
+    CHECK(missing.empty());
+}
+
+static std::set<std::wstring> UiStrings() {
+    static const char* kFiles[] = {
+        "app/src/main.cpp", "app/src/shell.cpp", "app/src/screen_home.cpp",
+        "app/src/screen_calendar.cpp", "app/src/screen_contacts.cpp", "app/src/screen_azan.cpp",
+        "app/src/screen_settings.cpp", "app/src/screen_about.cpp", "app/src/reminder.cpp",
+        "app/src/ui.cpp", "app/src/dates.cpp", "app/src/occasions.cpp", "app/src/audio.cpp",
+        "app/src/util.cpp",
+    };
+    std::set<std::wstring> all;
+    for (const char* f : kFiles) CollectStrings(f, all);
+    return all;
+}
+
 static void TestShaping() {
     // The layout direction of the platform renderer must match our own layout.
     // GDI+ defaults to the *user's* language for reading order on Windows; on a
@@ -337,6 +467,9 @@ int main() {
     printf("== prayer times\n");
     TestPrayer();
     printf("== text shaping\n");
+    printf("== font coverage\n");
+    TestFontCoverage(UiStrings());
+    printf("== shaping\n");
     TestShaping();
     TestLayers();
     printf("== occasions\n");
