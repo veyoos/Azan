@@ -8,6 +8,30 @@ using namespace cal;
 // ---------------------------------------------------------------------------
 const City kCities[] = {
     {L"تهران", 35.6892, 51.3890, 210},
+    // ---- استان کرمان (all counties; سیرجان is the default city) ------------
+    {L"سیرجان", 29.4519, 55.6814, 210},
+    {L"کرمان", 30.2839, 57.0834, 210},
+    {L"رفسنجان", 30.4067, 55.9939, 210},
+    {L"جیرفت", 28.6755, 57.7377, 210},
+    {L"بم", 29.1061, 58.3569, 210},
+    {L"زرند", 30.8130, 56.5639, 210},
+    {L"بردسیر", 29.9256, 56.5722, 210},
+    {L"کهنوج", 27.9510, 57.7000, 210},
+    {L"شهربابک", 30.1144, 55.1186, 210},
+    {L"بافت", 29.2344, 56.6044, 210},
+    {L"راور", 31.2667, 56.8000, 210},
+    {L"انار", 30.8694, 55.2703, 210},
+    {L"ریگان", 28.6667, 59.0167, 210},
+    {L"فهرج", 28.9500, 58.8833, 210},
+    {L"رودبار", 28.0333, 57.7833, 210},
+    {L"منوجان", 27.3833, 57.5000, 210},
+    {L"قلعه‌گنج", 27.5236, 57.8806, 210},
+    {L"نرماشیر", 28.9508, 58.6928, 210},
+    {L"ارزوئیه", 28.4425, 56.3672, 210},
+    {L"فاریاب", 28.2000, 57.2167, 210},
+    {L"رابر", 29.2894, 56.9839, 210},
+    {L"پاریز", 29.8600, 55.7500, 210},
+    {L"کوهبنان", 31.4103, 56.2817, 210},
     {L"مشهد", 36.2605, 59.6168, 210},
     {L"اصفهان", 32.6546, 51.6680, 210},
     {L"کرج", 35.8400, 50.9391, 210},
@@ -20,7 +44,6 @@ const City kCities[] = {
     {L"رشت", 37.2808, 49.5832, 210},
     {L"زاهدان", 29.4963, 60.8629, 210},
     {L"همدان", 34.7983, 48.5148, 210},
-    {L"کرمان", 30.2839, 57.0834, 210},
     {L"یزد", 31.8974, 54.3569, 210},
     {L"اردبیل", 38.2498, 48.2933, 210},
     {L"بندرعباس", 27.1865, 56.2808, 210},
@@ -71,6 +94,15 @@ const City kCities[] = {
 };
 const int kCityCount = (int)(sizeof(kCities) / sizeof(kCities[0]));
 
+// The default city is Sirjan (province of Kerman); resolved by name so the
+// value survives any reordering of the table above.
+int FindCityIndex(const wchar_t* name) {
+    for (int i = 0; i < kCityCount; i++)
+        if (wcscmp(kCities[i].name, name) == 0) return i;
+    return 0;
+}
+const int kDefaultCity = FindCityIndex(L"سیرجان");
+
 // روش‌های محاسبه اوقات شرعی
 const CalcMethod kMethods[] = {
     {L"مؤسسه ژئوفیزیک دانشگاه تهران", L"فجر ۱۷.۷° • عشا ۱۴° • مغرب ۴.۵° بعد از غروب", 17.7, 14.0, 4.5, false},
@@ -87,12 +119,17 @@ const int kMethodCount = (int)(sizeof(kMethods) / sizeof(kMethods[0]));
 
 GeoLocation CurrentLocation() {
     Settings& s = Cfg();
+    // A fresh install has no city yet: fall back to the default one here as well,
+    // so every caller (including the preview and the tests) agrees on the city.
+    if (!s.manualLocation && (s.cityIndex < 0 || s.cityIndex >= kCityCount))
+        s.cityIndex = kDefaultCity;
     GeoLocation g;
     if (!s.manualLocation && s.cityIndex >= 0 && s.cityIndex < kCityCount) {
-        g.lat = kCities[s.cityIndex].lat;
-        g.lon = kCities[s.cityIndex].lon;
-        g.tzOffsetMin = kCities[s.cityIndex].tzOffsetMin;
-        g.name = kCities[s.cityIndex].name;
+        const City& c = kCities[s.cityIndex];
+        g.lat = c.lat;
+        g.lon = c.lon;
+        g.tzOffsetMin = c.tzOffsetMin;
+        g.name = c.name;
     } else {
         g.lat = s.manualLat;
         g.lon = s.manualLon;

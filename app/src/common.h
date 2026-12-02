@@ -37,7 +37,7 @@
 // ---- application identity -------------------------------------------------
 #define APP_NAME      L"اذان‌یار"
 #define APP_NAME_LAT  L"AzanYar"
-#define APP_VERSION   L"1.0.3"
+#define APP_VERSION   L"1.0.4"
 #define APP_AUTHOR    L"معین فرزان"
 #define APP_AUTHOR_LAT L"Moien Farzan"
 #define APP_ID        L"MoienFarzan.AzanYar"
@@ -72,9 +72,12 @@ std::wstring Format(const wchar_t* fmt, ...);
 // ---------------------------------------------------------------------------
 //  Persistent settings
 // ---------------------------------------------------------------------------
+extern const int kCityCount;   // defined in prayer.cpp
+extern const int kDefaultCity;
+
 struct Settings {
     // location
-    int    cityIndex   = 0;         // index into kCities, -1 = manual
+    int    cityIndex   = -1;        // resolved to kDefaultCity on first run, -1 = manual
     bool   manualLocation = false;
     double manualLat   = 35.6892;
     double manualLon   = 51.3890;

@@ -98,30 +98,32 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     float btn = a.S(34);
     float y = bar.Y + (bar.Height - btn) / 2;
 
-    // window buttons (left side; the whole layout is right-to-left)
-    gd::RectF closeR(client.X + a.S(10), y, btn, btn);
+    // Window buttons on the right edge, in the order Windows users expect
+    // (menu, minimise, close from right to left), with the app badge and name
+    // reading from the right side inwards.
+    gd::RectF closeR(client.X + client.Width - a.S(10) - btn, y, btn, btn);
     if (ui::Button(g, closeR, L"", 14, false, true, ui::IcoClose)) {
         PostMessageW(a.hwnd, WM_CLOSE, 0, 0);
     }
-    gd::RectF minR(client.X + a.S(10) + btn + a.S(8), y, btn, btn);
+    gd::RectF minR(closeR.X - btn - a.S(8), y, btn, btn);
     if (ui::Button(g, minR, L"", 14, false, true, ui::IcoMinus)) {
         ShowWindow(a.hwnd, SW_MINIMIZE);
     }
     // application menu (home, calendar, …, about the author, exit)
-    gd::RectF menuR(client.X + a.S(10) + (btn + a.S(8)) * 2, y, btn, btn);
+    gd::RectF menuR(minR.X - btn - a.S(8), y, btn, btn);
     if (ui::Button(g, menuR, L"", 14, false, true, ui::IcoMenu)) {
         ShowAppMenu(a.hwnd);
     }
 
-    // app badge + name next to the buttons
+    // app badge + name, to the left of the window buttons
     float badge = a.S(30);
-    gd::RectF b(menuR.X + btn + a.S(14), bar.Y + (bar.Height - badge) / 2, badge, badge);
+    gd::RectF b(menuR.X - a.S(14) - badge, bar.Y + (bar.Height - badge) / 2, badge, badge);
     ui::BrandMark(g, b, badge * 0.30f);
-    ui::Text(g, APP_NAME, gd::RectF(b.X + badge + a.S(10), bar.Y, a.S(150), bar.Height), a.S(18),
-             Th().text, ui::AlignRight);
+    ui::Text(g, APP_NAME, gd::RectF(b.X - a.S(10) - a.S(150), bar.Y, a.S(150), bar.Height), a.S(18),
+             Th().text, ui::AlignLeft);
 
-    // theme switch + clock on the right
-    gd::RectF themeR(client.X + client.Width - a.S(112), y, btn, btn);
+    // theme switch + clock + date on the (now free) left side
+    gd::RectF themeR(client.X + a.S(10), y, btn, btn);
     if (ui::Button(g, themeR, L"", 14, false, true, Th().darkMode ? ui::IcoSun : ui::IcoMoon)) {
         Cfg().theme = Th().darkMode ? 0 : 1;
         SetTheme(Cfg().theme);
@@ -130,17 +132,18 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     SYSTEMTIME st;
     GetLocalTime(&st);
     std::wstring clock = util::FaDigits(util::Pad2(st.wHour) + L":" + util::Pad2(st.wMinute));
-    gd::RectF clockR(client.X + client.Width - a.S(210), bar.Y, a.S(90), bar.Height);
+    gd::RectF clockR(themeR.X + btn + a.S(14), bar.Y, a.S(90), bar.Height);
     ui::Text(g, clock, clockR, a.S(16), Th().textSoft, ui::AlignCenter);
     JDate today = cal::Today();
-    gd::RectF dateR(client.X + client.Width - a.S(420), bar.Y, a.S(205), bar.Height);
+    gd::RectF dateR(clockR.X + clockR.Width + a.S(8), bar.Y, a.S(205), bar.Height);
     ui::Text(g, cal::JalaliDateText(today), dateR, a.S(14), Th().textSoft, ui::AlignCenter);
 }
 
 void DrawSidebar(gd::Graphics& g, const gd::RectF& client) {
     AppState& a = App();
-    gd::RectF panel(client.X + a.S(14), client.Y + a.S(kTitleH), a.S(kNavW),
-                    client.Height - a.S(kTitleH) - a.S(14));
+    // right-to-left layout: navigation lives on the right edge
+    gd::RectF panel(client.X + client.Width - a.S(14) - a.S(kNavW), client.Y + a.S(kTitleH),
+                    a.S(kNavW), client.Height - a.S(kTitleH) - a.S(14));
     ui::Card(g, panel, a.S(26));
     float pad = a.S(12);
     float itemH = a.S(52);
@@ -153,10 +156,10 @@ void DrawSidebar(gd::Graphics& g, const gd::RectF& client) {
         if (hover && !selected) tint = ui::Blend(Th().surface, Th().light, 0.35f);
         ui::ConvexButton(g, r, a.S(16), selected, &tint);
         float ico = a.S(22);
-        gd::RectF ic(r.X + a.S(14), r.Y + (r.Height - ico) / 2, ico, ico);
+        // icon on the right, label reading leftwards from it (RTL navigation)
+        gd::RectF ic(r.X + r.Width - a.S(14) - ico, r.Y + (r.Height - ico) / 2, ico, ico);
         ui::Icon(g, ic, kNav[i].icon, selected ? Th().accentDark : Th().textSoft, 2.0f);
-        ui::Text(g, kNav[i].label, gd::RectF(ic.X + ico + a.S(8), r.Y, r.Width - ico - a.S(34),
-                                           r.Height),
+        ui::Text(g, kNav[i].label, gd::RectF(r.X + a.S(10), r.Y, r.Width - ico - a.S(34), r.Height),
                  a.S(16), selected ? Th().accentDark : Th().text, ui::AlignRight);
         if (ui::Clicked(r)) { a.page = kNav[i].page; a.needRepaint = true; }
         y += itemH + a.S(8);
@@ -204,7 +207,7 @@ void DrawShell(gd::Graphics& g, const gd::RectF& client) {
     DrawSidebar(g, client);
     DrawTitleBar(g, client);
 
-    gd::RectF body(client.X + a.S(kNavW) + a.S(26), client.Y + a.S(kTitleH) + a.S(6),
+    gd::RectF body(client.X + a.S(26), client.Y + a.S(kTitleH) + a.S(6),
                    client.Width - a.S(kNavW) - a.S(52),
                    client.Height - a.S(kTitleH) - a.S(30));
     switch (a.page) {

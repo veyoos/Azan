@@ -12,6 +12,8 @@
 
 static int gFail = 0;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); gFail++; } } while (0)
+#define CHECK_EQ_INT(a, b) do { long long _a = (long long)(a), _b = (long long)(b); if (_a != _b) { \
+    printf("FAIL %s:%d  got %lld expected %lld\n", __FILE__, __LINE__, _a, _b); gFail++; } } while (0)
 #define CHECK_EQ_STR(a, b) do { std::wstring _a = (a), _b = (b); if (_a != _b) { \
     printf("FAIL %s:%d  got '%ls' expected '%ls'\n", __FILE__, __LINE__, _a.c_str(), _b.c_str()); gFail++; } } while (0)
 
@@ -378,6 +380,13 @@ static void TestShaping() {
            (unsigned)salam.size() > 2 ? (unsigned)salam[2] : 0);
     CHECK(salam.find(L'\uFE8D') != std::wstring::npos || salam.find(L'\uFEFC') != std::wstring::npos);
 
+    // Pinned against HarfBuzz on this very font: the shaper must hand the renderer
+    // presentation forms already in left-to-right visual order ("خانه" reversed).
+    CHECK_EQ_STR(shp::Shape(L"خانه", nullptr),
+                 std::wstring(L"\uFEEA\uFEE7\uFE8E\uFEA7"));
+    CHECK_EQ_STR(shp::Shape(L"اذان", nullptr),
+                 std::wstring(L"\uFEE5\uFE8D\uFEAB\uFE8D"));
+
     DumpShaped(L"اذان صبح");
     DumpShaped(L"سلام");
     DumpShaped(L"تقویم ۱۴۰۵");
@@ -410,6 +419,38 @@ static void TestShaping() {
     for (wchar_t c : lat) printf("%lc", c);
     printf("]\n");
     CHECK(lat.find(L"BYekan") != std::wstring::npos);
+}
+
+// The city table must contain every county of Kerman province and default to
+// Sirjan; this also pins the *name* based default so reordering cannot break it.
+static void TestCities() {
+    printf("== cities\n");
+    const wchar_t* kerman[] = {L"سیرجان", L"کرمان", L"رفسنجان", L"جیرفت", L"بم", L"زرند",
+                               L"بردسیر", L"کهنوج", L"شهربابک", L"بافت", L"راور", L"انار",
+                               L"ریگان", L"فهرج", L"منوجان", L"قلعه‌گنج", L"نرماشیر",
+                               L"ارزوئیه", L"فاریاب", L"رابر", L"کوهبنان"};
+    int found = 0;
+    for (const wchar_t* want : kerman) {
+        bool ok = false;
+        for (int i = 0; i < kCityCount; i++)
+            if (wcscmp(kCities[i].name, want) == 0) { ok = true; break; }
+        if (!ok) printf("  missing city %ls\n", want);
+        CHECK(ok);
+        if (ok) found++;
+    }
+    CHECK_EQ_INT(found, (int)(sizeof(kerman) / sizeof(kerman[0])));
+    // the default must be Sirjan, and its coordinates must be inside the province
+    CHECK(kDefaultCity >= 0 && kDefaultCity < kCityCount);
+    CHECK_EQ_STR(std::wstring(kCities[kDefaultCity].name), std::wstring(L"سیرجان"));
+    CHECK(kCities[kDefaultCity].lat > 29.0 && kCities[kDefaultCity].lat < 30.0);
+    CHECK(kCities[kDefaultCity].lon > 55.0 && kCities[kDefaultCity].lon < 56.5);
+    // duplicate names would make the settings picker ambiguous
+    for (int i = 0; i < kCityCount; i++)
+        for (int j = i + 1; j < kCityCount; j++)
+            if (wcscmp(kCities[i].name, kCities[j].name) == 0) {
+                printf("  duplicate city %ls\n", kCities[i].name);
+                gFail++;
+            }
 }
 
 static void TestOccasions() {
@@ -472,6 +513,7 @@ int main() {
     printf("== shaping\n");
     TestShaping();
     TestLayers();
+    TestCities();
     printf("== occasions\n");
     TestOccasions();
     printf("== bundled azan presets\n");

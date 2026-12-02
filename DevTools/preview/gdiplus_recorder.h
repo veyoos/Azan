@@ -113,7 +113,17 @@ inline std::string Col(const Color& c) {
 inline std::string Rc(const RectF& r) { return "[" + F(r.X) + "," + F(r.Y) + "," + F(r.Width) + "," + F(r.Height) + "]"; }
 
 // ---- GDI+ objects ---------------------------------------------------------
+// Minimal FontFamily: the preview only needs metrics.  The numbers below are the
+// real ones from BYekan-Azan (hhea ascent 1360, descent 688, unitsPerEm 2048).
+class FontFamily {
+public:
+    unsigned short GetEmHeight(int) const { return 2048; }
+    unsigned short GetCellAscent(int) const { return 1360; }
+    unsigned short GetCellDescent(int) const { return 688; }
+};
+
 class Graphics;
+class StringFormat;
 
 class GraphicsPath {
 public:
@@ -144,6 +154,24 @@ public:
         cmds.push_back({'L', {x2, y2}});
         return Ok;
     }
+    // Outlined text (Graphics::AddString).  The dump keeps it as a normal text
+    // run so render.py can draw it; the geometry of the outline itself is not
+    // needed for the review renders.
+    Status AddString(const wchar_t* text, INT length, const FontFamily*, INT style,
+                     float emSize, const PointF& origin, const StringFormat*) {
+        (void)style;
+        if (!text || length <= 0) return Ok;
+        // copy: the caller's buffer only lives for the duration of the call
+        stringRuns.push_back({ std::wstring(text, (size_t)length), emSize, origin.X, origin.Y });
+        return Ok;
+    }
+    struct StringRun {
+        std::wstring text;
+        float size;
+        float x, y;
+    };
+    std::vector<StringRun> stringRuns;
+
     Status AddPolygon(const PointF* pts, int count) {
         for (int i = 0; i < count; i++) {
             cmds.push_back({i == 0 ? 'M' : 'L', {pts[i].X, pts[i].Y}});
@@ -266,15 +294,6 @@ public:
     Status SetColor(const Color& c) { color = c; return Ok; }
 };
 
-// Minimal FontFamily: the preview only needs metrics.  The numbers below are the
-// real ones from BYekan-Azan (hhea ascent 1360, descent 688, unitsPerEm 2048).
-class FontFamily {
-public:
-    unsigned short GetEmHeight(int) const { return 2048; }
-    unsigned short GetCellAscent(int) const { return 1360; }
-    unsigned short GetCellDescent(int) const { return 688; }
-};
-
 class Font {
 public:
     std::wstring family;
@@ -285,6 +304,7 @@ public:
     }
     const std::wstring& GetFamily() const { return family; }
     int GetFamily(FontFamily* out) const { if (out) *out = FontFamily(); return 0; }
+    INT GetStyle() const { return style; }
     // metrics the glyph-by-glyph drawing path asks for (px height == em height,
     // so these stay simple ratios of the font size)
     float GetSize() const { return size; }
@@ -421,6 +441,24 @@ public:
         return DrawEllipse(p, RectF(x, y, w, h));
     }
     Status FillPath(const Brush* b, const GraphicsPath* p) {
+        // Outlined text becomes ONE text run: every character of a PaintRun call
+        // lands in the same GraphicsPath, and the rasteriser lays the run out with
+        // the real font metrics (the app positions each character itself).
+        if (!p->stringRuns.empty()) {
+            std::wstring text;
+            for (const auto& run : p->stringRuns) text += run.text;
+            const auto& first = p->stringRuns.front();
+            std::string units = "[";
+            for (size_t i = 0; i < text.size(); i++) {
+                if (i) units += ",";
+                units += std::to_string((unsigned)text[i]);
+            }
+            units += "]";
+            Rec::emit("{\"t\":\"text\",\"box\":[" + F(first.x) + "," + F(first.y) + "," +
+                      F(-1) + "," + F(first.size * 1.35f) + "],\"font\":\"BYekan Azan\",\"size\":" +
+                      F(first.size) + ",\"c\":" + BrushJson(b) + ",\"u\":" + units +
+                      ",\"al\":3,\"la\":2,\"clip\":" + ClipJson() + "}");
+        }
         Rec::emit("{\"t\":\"path\",\"p\":" + PathJson(*p) + ",\"c\":" + BrushJson(b) +
                   ",\"clip\":" + ClipJson() + ",\"mode\":" + std::to_string((int)p->mode) + "}");
         return Ok;

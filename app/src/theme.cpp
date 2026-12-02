@@ -381,53 +381,61 @@ void ConvexButton(gd::Graphics& g, const gd::RectF& r, float radius, bool presse
 namespace {
 
 // ---------------------------------------------------------------------------
-//  Glyph level text output
+//  Text output that no platform code can re-order
 //
-//  Every string the UI draws has already been shaped into Arabic presentation
-//  forms and arranged in *visual* order by shp::Shape().  Graphics::DrawString
-//  is not usable for that: the GDI+ text engine runs the platform bidi and
-//  shaping passes over whatever it is handed, so it re-orders (and mirrors) the
-//  runs we already laid out.  That is what turned every Persian line into
-//  correctly shaped but reverse-spelled text ("هچن‌ها") on real Windows while a
-//  left-to-right rasteriser showed it perfectly.
+//  shp::Shape() already returned Arabic presentation forms in *visual* order.
+//  Passing such a string to a text renderer is unsafe: GDI+ runs the platform
+//  bidi/shaping passes over it, so on a real Windows installation every Persian
+//  word came out mirrored (and DrawDriverString, which takes glyph indices,
+//  produced arbitrary shapes - it does not fall back to the cmap).
 //
-//  DrawDriverString() draws each entry of the array at the position given, with
-//  no bidi and no shaping of its own, so the result is exactly what the shaper
-//  produced - on every Windows locale and in the preview harness alike.
+//  The only arrangement that cannot be re-ordered is one glyph per step: the
+//  characters are placed one at a time at a running x position, as outlines, and
+//  a single FillPath paints the whole run.  A one character string has no
+//  reorderable context, so neither bidi nor shaping has anything to do with it.
 // ---------------------------------------------------------------------------
 
-// UTF-16 buffer for GDI+.  wchar_t is 2 bytes on Windows but 4 on the preview
-// host, so the string is converted instead of being reinterpreted.
-std::vector<unsigned short> Utf16(const std::wstring& s) {
-    std::vector<unsigned short> out;
-    out.reserve(s.size());
-    for (wchar_t c : s) out.push_back((unsigned short)(c & 0xFFFF));
-    return out;
-}
-
 struct RunLayout {
-    std::vector<gd::PointF> positions;   // one entry per character
     float width = 0.0f;
-    float ascent = 0.0f;                 // pixels above the baseline
-    float cell = 0.0f;                   // ascent + descent, in pixels
+    float ascent = 0.0f;   // pixels above the baseline
+    float cell = 0.0f;     // ascent + descent
 };
 
-// Lays out one already-ordered run.  The Graphics method requires a brush, so it
-// is handed a fully transparent one: the glyph positions are filled in but
-// nothing visible is painted.
-RunLayout LayoutRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s,
-                    const gd::Color& color) {
+// Advance of a single character, measured once per size and cached.  Single
+// characters are the unit of layout, so these are the only metrics needed.
+float CharAdvance(gd::Graphics& g, const gd::Font* f, float px, wchar_t c) {
+    struct Key {
+        int size;
+        unsigned ch;
+        bool operator<(const Key& o) const {
+            return size != o.size ? size < o.size : ch < o.ch;
+        }
+    };
+    static std::map<Key, float> cache;
+    Key k{(int)(px * 4.0f), (unsigned)c};
+    auto it = cache.find(k);
+    if (it != cache.end()) return it->second;
+    // MeasureString adds a fixed padding to every call, so a single character
+    // would come back too wide.  The padding cancels out in a difference, which
+    // is why the advance is measured as W(prefix + c) - W(prefix).
+    static const wchar_t kPrefix[] = {0x0645, 0};        // م, any dual joining letter
+    wchar_t pair[3] = {kPrefix[0], c, 0};
+    gd::RectF b(0, 0, 5000, 500);
+    gd::RectF mFull, mPrefix;
+    float w = 0;
+    if (g.MeasureString(pair, 2, f, b, &mFull) == gd::Ok &&
+        g.MeasureString(kPrefix, 1, f, b, &mPrefix) == gd::Ok)
+        w = mFull.Width - mPrefix.Width;
+    else if (g.MeasureString(pair, 2, f, b, &mFull) == gd::Ok)
+        w = mFull.Width;
+    cache[k] = w;
+    return w;
+}
+
+RunLayout LayoutRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s, float px) {
     RunLayout out;
     if (s.empty() || !f) return out;
-    out.positions.assign(s.size(), gd::PointF(0, 0));
-    std::vector<unsigned short> units = Utf16(s);
-    gd::SolidBrush probe(gd::Color(0, color.GetR(), color.GetG(), color.GetB()));
-    g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
-    g.DrawDriverString(units.data(), (INT)units.size(), f, &probe, out.positions.data(),
-                       gd::DriverStringOptionsCmapLookup, nullptr);
-    if (out.positions.size() >= 1) out.width = out.positions.back().X;
-    // The family reports metrics in font design units; scaling by the em size
-    // gives pixels, which is what the placement below works in.
+    for (wchar_t c : s) out.width += CharAdvance(g, f, px, c);
     gd::FontFamily family;
     f->GetFamily(&family);
     float em = (float)family.GetEmHeight(gd::FontStyleRegular);
@@ -438,23 +446,24 @@ RunLayout LayoutRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s,
     return out;
 }
 
-// Paints an ordered run whose left edge sits at `x`; `baseline` is the y of the
-// text baseline.  DrawDriverString places every glyph exactly where it is told
-// to, without bidi or shaping of its own, so what appears on screen is precisely
-// the sequence the shaper produced.
-void PaintRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s,
-              const std::vector<gd::PointF>& pos, float x, float baseline,
-              const gd::Color& color) {
+// Paints one run: every character is added to a single outline at its own x and
+// the whole outline is filled in one go (fast, and exactly one glyph per step).
+void PaintRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s, float px, float x,
+              float baseline, const gd::Color& color) {
     if (s.empty() || !f) return;
-    std::vector<gd::PointF> points = pos;
-    for (size_t i = 0; i < points.size(); i++) {
-        points[i].X += x;
-        points[i].Y += baseline;
+    gd::FontFamily family;
+    f->GetFamily(&family);
+    gd::StringFormat fmt;          // generic typographic: no wrapping, no direction
+    gd::GraphicsPath path;
+    float cx = x;
+    for (wchar_t c : s) {
+        wchar_t unit[2] = {c, 0};
+        gd::PointF origin(cx, baseline);
+        path.AddString(unit, 1, &family, f->GetStyle(), f->GetSize(), origin, &fmt);
+        cx += CharAdvance(g, f, px, c);
     }
-    std::vector<unsigned short> units = Utf16(s);
     g.SetTextRenderingHint(gd::TextRenderingHintAntiAliasGridFit);
-    g.DrawDriverString(units.data(), (INT)units.size(), f, Brush(color), points.data(),
-                       gd::DriverStringOptionsCmapLookup, nullptr);
+    g.FillPath(Brush(color), &path);
 }
 
 // Vertical placement shared by every text call: the visual centre of the line
@@ -478,24 +487,22 @@ void Text(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float
     if (shaped.empty()) return;
     // The old StringFormat used NoClip, so long labels overflow instead of being
     // trimmed; callers that must fit measure the text first.
-    RunLayout m = LayoutRun(g, f, shaped, color);
-    const std::wstring& shown = shaped;
+    RunLayout m = LayoutRun(g, f, shaped, px);
     float x = box.X;
     if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
     else if (align == AlignRight) x = box.X + box.Width - m.width;
-    PaintRun(g, f, shown, m.positions, x, BaselineFor(m, box, verticalCenter), color);
+    PaintRun(g, f, shaped, px, x, BaselineFor(m, box, verticalCenter), color);
 }
 
 void TextRaw(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
              const gd::Color& color, Align align, bool verticalCenter) {
     gd::Font* f = GetPixelFont(px);
     if (text.empty()) return;
-    RunLayout m = LayoutRun(g, f, text, color);
-    const std::wstring& shown = text;
+    RunLayout m = LayoutRun(g, f, text, px);
     float x = box.X;
     if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
     else if (align == AlignRight) x = box.X + box.Width - m.width;
-    PaintRun(g, f, shown, m.positions, x, BaselineFor(m, box, verticalCenter), color);
+    PaintRun(g, f, text, px, x, BaselineFor(m, box, verticalCenter), color);
 }
 
 gd::RectF Measure(gd::Graphics& g, const std::wstring& text, float px) {
@@ -506,7 +513,7 @@ gd::RectF Measure(gd::Graphics& g, const std::wstring& text, float px) {
         g.MeasureString(s.c_str(), (INT)s.size(), GetFont(px), b, &out);
         return out.Width;
     });
-    RunLayout m = LayoutRun(g, f, shaped, gd::Color(255, 0, 0, 0));
+    RunLayout m = LayoutRun(g, f, shaped, px);
     return gd::RectF(0, 0, m.width, m.cell);
 }
 

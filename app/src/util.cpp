@@ -290,7 +290,13 @@ bool Settings::FromJson(const std::wstring& text) {
         auto it = m.find(k);
         return it == m.end() ? def : B(it->second);
     };
-    cityIndex = num(L"cityIndex", cityIndex);
+    // -1 means "not set yet"; it is resolved to the default city once the prayer
+    // table is available (see LoadSettings in main.cpp), so a stale value from an
+    // older city list can never point at the wrong province.
+    {
+        int saved = num(L"cityIndex", -1);
+        cityIndex = (saved >= 0 && saved < kCityCount) ? saved : -1;
+    }
     manualLocation = bl(L"manualLocation", manualLocation);
     manualLat = dbl(L"manualLat", manualLat);
     manualLon = dbl(L"manualLon", manualLon);

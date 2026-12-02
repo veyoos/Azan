@@ -23,6 +23,7 @@ struct CalcMethod {
 };
 
 extern const City        kCities[];
+extern const int         kDefaultCity;      // index of the default city (سیرجان)
 extern const int         kCityCount;
 extern const CalcMethod  kMethods[];
 extern const int         kMethodCount;

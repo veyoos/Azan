@@ -877,6 +877,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
     App().scale = gDpi / 96.0f;
 
     LoadSettings();
+    // first run (or a settings file from an older city list): use the default city
+    if (!Cfg().manualLocation && Cfg().cityIndex < 0) Cfg().cityIndex = kDefaultCity;
     SetTheme(Cfg().theme);
     EnsureBundledFiles();
     if (Cfg().azanFile[0].empty() && Cfg().azanFile[1].empty() && Cfg().azanFile[2].empty() &&

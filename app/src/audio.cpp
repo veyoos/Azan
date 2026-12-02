@@ -32,10 +32,60 @@ void AliasVolume(const wchar_t* alias, bool open, int volumePercent) {
     mciSendStringW(cmd.c_str(), nullptr, 0, nullptr);
 }
 
-// MCI rejects paths it cannot hand to the codec: non-ASCII user names, paths over
-// MAX_PATH and volumes with 8.3 names disabled are the usual culprits.  The file is
-// therefore copied once to a plain ASCII file name in the temp folder, which is
-// also faster to reopen than the original location.
+// Two problems are fixed before MCI sees a file:
+//
+//   * paths it cannot hand to the codec - non-ASCII user names, paths over
+//     MAX_PATH, volumes with 8.3 names disabled.  The audio therefore always
+//     plays from a plain ASCII copy in the temp folder.
+//   * huge ID3v2 tags, which sit in front of the first frame.  Many MP3 files
+//     carry a cover picture in that tag; MCI's MPEG splitter is known to stutter
+//     or give up when it has to skip a big tag, so the tag is dropped from the
+//     cached copy (the audio frames themselves are copied verbatim).  This is
+//     also what "the sound keeps glitching" was.
+
+unsigned ReadBE32(const unsigned char* p) {
+    return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3];
+}
+bool LooksLikeFrame(const unsigned char* d, size_t n, size_t i) {
+    if (i + 4 > n) return false;
+    if (d[i] != 0xFF || (d[i + 1] & 0xE0) != 0xE0) return false;
+    unsigned ver = (d[i + 1] >> 3) & 3, layer = (d[i + 1] >> 1) & 3;
+    unsigned bitrate = (d[i + 2] >> 4) & 0xF, srate = (d[i + 2] >> 2) & 3;
+    return ver != 1 && layer == 1 && bitrate != 0 && bitrate != 15 && srate != 3;
+}
+size_t FirstAudioFrame(const std::string& d) {
+    if (d.size() > 10 && d.compare(0, 3, "ID3") == 0) {
+        // synchsafe 28 bit size
+        size_t tag = 10 + (((size_t)d[6] & 0x7F) << 21) + (((size_t)d[7] & 0x7F) << 14) +
+                     (((size_t)d[8] & 0x7F) << 7) + ((size_t)d[9] & 0x7F);
+        if (d[5] & 0x10) tag += 10;   // footer
+        if (tag < d.size() && LooksLikeFrame((const unsigned char*)d.data(), d.size(), tag))
+            return tag;
+        // the declared size is wrong: look for the first plausible frame instead
+        for (size_t i = 10; i + 4 < d.size() && i < 262144; i++)
+            if (LooksLikeFrame((const unsigned char*)d.data(), d.size(), i)) return i;
+    }
+    return 0;
+}
+bool StripId3Tag(const std::wstring& src, const std::wstring& dst) {
+    std::string data;
+    if (!util::ReadFileUtf8(src, data) || data.empty()) return false;
+    size_t skip = FirstAudioFrame(data);
+    if (skip == 0) return false;
+    if (skip >= data.size()) return false;
+    FILE* f = _wfopen(dst.c_str(), L"wb");
+    if (!f) return false;
+    size_t written = fwrite(data.data() + skip, 1, data.size() - skip, f);
+    fclose(f);
+    return written == data.size() - skip;
+}
+bool IsMp3(const std::wstring& path) {
+    std::string head;
+    if (!util::ReadFileUtf8(path, head)) return false;
+    if (head.size() > 3 && head.compare(0, 3, "ID3") == 0) return true;
+    return !head.empty() && LooksLikeFrame((const unsigned char*)head.data(), head.size(), 0);
+}
+
 std::wstring PlayableCopy(const std::wstring& path) {
     const wchar_t* name = wcsrchr(path.c_str(), L'\\');
     if (!name) name = wcsrchr(path.c_str(), L'/');
@@ -46,18 +96,20 @@ std::wstring PlayableCopy(const std::wstring& path) {
     std::wstring dir = util::JoinPath(temp, L"AzanYar");
     util::MakeDirs(dir);
     std::wstring dest = util::JoinPath(dir, name);
-    bool ascii = true;
-    for (wchar_t c : path) if (c > 0x7F) { ascii = false; break; }
-    bool tooLong = path.size() > 220;
-    if (!ascii || tooLong) {
-        WIN32_FILE_ATTRIBUTE_DATA srcAttr{}, dstAttr{};
-        bool needCopy = true;
-        if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &srcAttr) &&
-            GetFileAttributesExW(dest.c_str(), GetFileExInfoStandard, &dstAttr))
-            needCopy = srcAttr.nFileSizeLow != dstAttr.nFileSizeLow;
-        if (needCopy && !util::CopyFileTo(path, dest)) return path;
+
+    WIN32_FILE_ATTRIBUTE_DATA srcAttr{}, dstAttr{};
+    bool haveSrc = GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &srcAttr) != 0;
+    bool haveDst = GetFileAttributesExW(dest.c_str(), GetFileExInfoStandard, &dstAttr) != 0;
+    // the cache is keyed on the source size: a replaced recording is refreshed
+    if (haveSrc && haveDst && srcAttr.nFileSizeLow == dstAttr.nFileSizeLow) {
+        // same source as before; still fine even if the tag was stripped
         return dest;
     }
+    if (!haveSrc) return path;
+    if (IsMp3(path)) {
+        if (StripId3Tag(path, dest)) return dest;
+    }
+    if (util::CopyFileTo(path, dest)) return dest;
     return path;
 }
 
