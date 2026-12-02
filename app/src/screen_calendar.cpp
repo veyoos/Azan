@@ -303,9 +303,16 @@ void DrawDayDetails(gd::Graphics& g, const gd::RectF& r) {
         gd::RectF dot(x + w - a.S(10), y + a.S(9), a.S(6), a.S(6));
         gd::SolidBrush b(o.holiday ? Th().holiday : Th().accent);
         g.FillEllipse(&b, gd::RectF(dot.X, dot.Y, dot.Width, dot.Height));
-        ui::Text(g, o.title, gd::RectF(x, y, w - a.S(18), a.S(24)), a.S(13),
-                 o.holiday ? Th().holiday : Th().text, ui::AlignRight);
-        y += a.S(24);
+        // a long title (some are a whole sentence) wraps to a second line instead
+        // of running past the edge of the card
+        float textW = w - a.S(20);
+        float lines = 1.0f;
+        gd::RectF m = ui::Measure(g, o.title, a.S(12));
+        if (m.Width > textW) lines = std::min(2.0f, std::ceil(m.Width / textW));
+        float h = a.S(20) * lines;
+        ui::Paragraph(g, o.title, gd::RectF(x, y, textW, h + a.S(4)), a.S(12),
+                      o.holiday ? Th().holiday : Th().text, ui::AlignRight);
+        y += h;
     }
 
     // prayer times for the selected day (three columns, two rows)

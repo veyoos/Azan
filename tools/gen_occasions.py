@@ -188,6 +188,13 @@ def load(repo, kind):
             if not title or len(title) < 3:
                 continue
             holiday = 1 if ev.get('holiday') else 0
+            # the national lists on the calendar sites (bahesab.ir / time.ir) do
+            # not carry the pre-Islamic festival days
+            calendars = ev.get('calendar') or []
+            if isinstance(calendars, str):
+                calendars = [calendars]
+            if any('Ancient' in str(c) for c in calendars):
+                continue
             slot = (int(month), int(day))
             known = rows.get(slot, {})
             if title in known:
