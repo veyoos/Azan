@@ -52,7 +52,11 @@ wchar_t PickForm(const ArabicFormRow& r, bool joinPrev, bool joinNext) {
 // -------------------------------------------------------------------------
 enum BClass { BC_L, BC_R, BC_AL, BC_EN, BC_AN, BC_WS, BC_ON, BC_NEUTRAL };
 
+// Formatting controls we add ourselves around the visual string.
+bool IsBidiControl(wchar_t c) { return c == 0x202A || c == 0x202B || c == 0x202C; }
+
 BClass Classify(wchar_t c) {
+    if (IsBidiControl(c)) return BC_NEUTRAL;
     if (IsArabic(c)) {
         if (c >= 0x0660 && c <= 0x0669) return BC_AN;    // Arabic-Indic digits
         if (c >= 0x06F0 && c <= 0x06F9) return BC_AN;    // Persian digits
@@ -159,6 +163,9 @@ bool IsRtl(wchar_t c) {
 
 std::wstring ToPersianDigits(const std::wstring& s) { return util::FaDigits(s); }
 
+std::wstring ShapeVisualOnly(const std::wstring& text,
+                             std::function<float(const std::wstring&)> measure);
+
 std::wstring Shape(const std::wstring& text, std::function<float(const std::wstring&)> measure) {
     // 1) character shaping ---------------------------------------------------
     std::wstring shaped;
@@ -229,7 +236,19 @@ std::wstring Shape(const std::wstring& text, std::function<float(const std::wstr
         if (b == BC_L) { base = BC_R; break; }
         if (b == BC_AL) { base = BC_R; break; }
     }
+    // NOTE: the result is in *visual* order and must be drawn left to right
+    // with no further bidi processing.  theme.cpp clears
+    // StringFormatFlagsDirectionRightToLeft for exactly that reason.  Do not wrap
+    // this in an LTR embedding (U+202A/U+202C): BYekan-Azan has no glyphs for
+    // those controls, so they would be drawn as empty boxes.
     return VisualOrder(shaped, base, measure);
+}
+
+// Same shaping and ordering, without the LTR embedding.  Used by the tests and
+// by anything that draws into a context which already handles direction.
+std::wstring ShapeVisualOnly(const std::wstring& text,
+                             std::function<float(const std::wstring&)> measure) {
+    return Shape(text, measure);
 }
 
 std::wstring ShapeFor(Gdiplus::Graphics& g, const std::wstring& text, const Gdiplus::Font& font) {

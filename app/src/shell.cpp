@@ -116,11 +116,7 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     // app badge + name next to the buttons
     float badge = a.S(30);
     gd::RectF b(menuR.X + btn + a.S(14), bar.Y + (bar.Height - badge) / 2, badge, badge);
-    gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.55f);
-    ui::ConvexButton(g, b, badge * 0.30f, false, &tint);
-    ui::Icon(g, gd::RectF(b.X + badge * 0.20f, b.Y + badge * 0.20f, badge * 0.60f,
-                          badge * 0.60f),
-             ui::IcoAzan, Th().accentDark, 2.0f);
+    ui::BrandMark(g, b, badge * 0.30f);
     ui::Text(g, APP_NAME, gd::RectF(b.X + badge + a.S(10), bar.Y, a.S(150), bar.Height), a.S(18),
              Th().text, ui::AlignRight);
 

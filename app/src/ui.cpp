@@ -508,4 +508,58 @@ void Scrollbar(gd::Graphics& g, const gd::RectF& track, float contentHeight, flo
                  (track.Width - 4) / 2, false);
 }
 
+// ---------------------------------------------------------------------------
+//  Brand mark: deep teal arch, golden dome and minarets, crescent, speaker.
+//  Everything is proportional to r, so one routine serves the 76px About avatar
+//  as well as the large logo on the About page.
+// ---------------------------------------------------------------------------
+void BrandMark(gd::Graphics& g, const gd::RectF& r, float radius) {
+    float s = std::min(r.Width, r.Height);
+    float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+
+    gd::SolidBrush sky(gd::Color(255, 12, 61, 74));
+    gd::SolidBrush gold(gd::Color(255, 233, 183, 58));
+    gd::SolidBrush goldDeep(gd::Color(255, 197, 141, 32));
+    gd::SolidBrush cream(gd::Color(255, 253, 244, 214));
+    gd::SolidBrush teal(gd::Color(255, 16, 92, 100));
+
+    // arch background
+    g.FillEllipse(&sky, gd::RectF(cx - s * 0.50f, cy - s * 0.50f, s, s));
+    g.FillRectangle(&sky, gd::RectF(cx - s * 0.50f, cy - s * 0.10f, s, s * 0.60f));
+
+    // crescent: a gold disc with the sky colour punching a bite out of it
+    g.FillEllipse(&gold, gd::RectF(cx - s * 0.16f, cy - s * 0.36f, s * 0.26f, s * 0.26f));
+    g.FillEllipse(&sky, gd::RectF(cx - s * 0.09f, cy - s * 0.35f, s * 0.24f, s * 0.24f));
+
+    // dome
+    g.FillEllipse(&gold, gd::RectF(cx - s * 0.20f, cy - s * 0.06f, s * 0.40f, s * 0.34f));
+    g.FillRectangle(&goldDeep, gd::RectF(cx - s * 0.20f, cy + s * 0.06f, s * 0.40f, s * 0.16f));
+    // finial
+    g.FillEllipse(&gold, gd::RectF(cx - s * 0.018f, cy - s * 0.15f, s * 0.036f, s * 0.036f));
+
+    // minarets
+    for (int side = -1; side <= 1; side += 2) {
+        float mx = cx + side * s * 0.34f;
+        g.FillRectangle(&gold, gd::RectF(mx - s * 0.035f, cy - s * 0.16f, s * 0.07f, s * 0.40f));
+        g.FillEllipse(&gold, gd::RectF(mx - s * 0.05f, cy - s * 0.22f, s * 0.10f, s * 0.10f));
+    }
+
+    // speaker: body + cone
+    g.FillRectangle(&cream, gd::RectF(cx - s * 0.26f, cy + s * 0.16f, s * 0.13f, s * 0.13f));
+    gd::PointF cone[3] = {gd::PointF(cx - s * 0.13f, cy + s * 0.14f),
+                          gd::PointF(cx + s * 0.02f, cy + s * 0.04f),
+                          gd::PointF(cx + s * 0.02f, cy + s * 0.41f)};
+    g.FillPolygon(&cream, cone, 3);
+
+    // sound waves
+    gd::Pen wave(gd::Color(255, 253, 244, 214), std::max(1.5f, s * 0.035f));
+    wave.SetLineCap(gd::LineCapRound, gd::LineCapRound, gd::DashCapRound);
+    for (int i = 0; i < 2; i++) {
+        float w = s * (0.16f + i * 0.12f);
+        g.DrawArc(&wave, cx + s * 0.04f, cy + s * 0.22f - w / 2, w, w, -55, 110);
+    }
+    (void)radius;
+    (void)teal;
+}
+
 } // namespace ui

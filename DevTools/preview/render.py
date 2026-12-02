@@ -8,8 +8,15 @@ glyph sequences produced by the app's shaper, so the text is drawn left to right
 exactly as GDI+ would.
 """
 import json
+import os
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+# The app hands the rasteriser *visual* (left-to-right) text and draws it with an
+# explicit LTR base direction.  Pillow/libraqm would apply the bidi algorithm a
+# second time, which mirrors Persian words, so it is switched off for the
+# translation pass.  (Only for preview rendering - the real app is unaffected.)
+os.environ.setdefault('RAQM', '0')
 
 SS = 2                     # supersampling factor
 FONT_PATH = 'app/assets/fonts/BYekan-Azan.ttf'
@@ -349,15 +356,23 @@ def render(frame, out_path, scale=SS):
     return out_path
 
 
+def _visual(text):
+    # Pillow already fills in visual order for an LTR paragraph, so the logical
+    # string is what it should draw; this keeps a single place for that choice.
+    return text
+
+
 def draw_text(base, c):
     box = c['box']
     size = c['size']
     units = c['u']
+    # the display list holds *visual* order presentation forms; Pillow draws
+    # string order as-is, which is exactly what GDI+ paints in the app
     text = ''.join(chr(u) for u in units)
     f = font(size)
     color = col(c['c']['c'])
     # the display list already holds visual order; draw left-to-right
-    tw = ImageDraw.Draw(Image.new('RGBA', (8, 8))).textlength(text, font=f)
+    tw = ImageDraw.Draw(Image.new('RGBA', (8, 8))).textlength(_visual(text), font=f)
     x = box[0] * SS
     if c['al'] == 1:
         x = (box[0] + (box[2] - tw / SS) / 2) * SS
@@ -368,7 +383,7 @@ def draw_text(base, c):
     y = box[1] * SS + (box[3] * SS - th) / 2 if c['la'] == 1 else box[1] * SS
     layer_img = Image.new('RGBA', base.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer_img)
-    d.text((round(x), round(y - descent * 0.15)), text, font=f, fill=color)
+    d.text((round(x), round(y - descent * 0.15)), _visual(text), font=f, fill=color)
     clip = c.get('clip')
     if clip:
         m = clip_mask(base.size, clip)

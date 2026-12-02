@@ -29,7 +29,7 @@ int DrawReminderCard(gd::Graphics& g, const gd::RectF& r, int slot, bool salavat
     std::wstring sub = L"تا اذان " + SlotName(slot) + L" — ساعت " + t.Text(idx);
 
     ui::Card(g, r, 22);
-    ui::Icon(g, gd::RectF(r.X + r.Width - 54, r.Y + 18, 34, 34), ui::IcoAzan, Th().accentDark, 2.2f);
+    ui::BrandMark(g, gd::RectF(r.X + r.Width - 58, r.Y + 16, 38, 38), 11);
     ui::Text(g, title, gd::RectF(r.X + 18, r.Y + 20, r.Width - 80, 30), 18, Th().text,
              ui::AlignRight);
 

@@ -64,6 +64,10 @@ void Field(gd::Graphics& g, const gd::RectF& r, const std::wstring& value, float
 // scroll helper: draw a thin neumorphic scrollbar and return the visible range
 void Scrollbar(gd::Graphics& g, const gd::RectF& track, float contentHeight, float& scroll);
 
+// Application brand mark (the mosque/moon/speaker artwork, drawn with primitives
+// so it renders identically on every machine and in the offline preview).
+void BrandMark(gd::Graphics& g, const gd::RectF& r, float radius);
+
 // Icon ids used above
 enum Ico {
     IcoAzan = 1, IcoCalendar, IcoContacts, IcoSettings, IcoInfo, IcoMinus, IcoClose,

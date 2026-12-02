@@ -1,5 +1,6 @@
-﻿// Resource script for اذان‌یار (AzanYar)
-// compiled with: zig rc app/res/app.rc app/res/app.res
+// Resource script for اذان‌یار (AzanYar)
+// compiled with: zig rc /c 65001 app/res/app.rc app/res/app.res
+// (no BOM: this file is UTF-8 and the code page says so explicitly)
 
 #include <winver.h>
 
@@ -9,11 +10,14 @@
 #define IDA_AZAN_KARIM   302
 #define IDA_AZAN_MEHDI   303
 #define IDA_AZAN_SALAVAT 304
+#define IDA_FONT        310
 
 IDA_AZAN_HASAN   RCDATA "assets/azan/Hasan-Rezaeiyan.mp3"
 IDA_AZAN_KARIM   RCDATA "assets/azan/Karim-Mansori.mp3"
 IDA_AZAN_MEHDI   RCDATA "assets/azan/Mehdi-Yarrahi.mp3"
 IDA_AZAN_SALAVAT RCDATA "assets/azan/Salavat-Emam-Reza.mp3"
+
+IDA_FONT RCDATA "assets/fonts/BYekan-Azan.ttf"
 
 IDI_ICON_APP ICON "app.ico"
 
@@ -37,8 +41,8 @@ END
 
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION 1,0,2,0
+ PRODUCTVERSION 1,0,2,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -51,12 +55,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Moien Farzan"
             VALUE "FileDescription",  "AzanYar - Prayer times, Persian calendar and contacts"
-            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "FileVersion",      "1.0.2.0"
             VALUE "InternalName",     "AzanYar"
             VALUE "LegalCopyright",   "Copyright (C) 2026 Moien Farzan"
             VALUE "OriginalFilename", "AzanYar.exe"
             VALUE "ProductName",      "AzanYar"
-            VALUE "ProductVersion",   "1.0.0"
+            VALUE "ProductVersion",   "1.0.2"
             VALUE "Comments",         "Offline desktop app. Author: Moien Farzan"
         END
     END

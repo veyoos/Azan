@@ -15,6 +15,10 @@ std::wstring Shape(const std::wstring& text,
 // Convenience helper using the font currently selected into the graphics object.
 std::wstring ShapeFor(Gdiplus::Graphics& g, const std::wstring& text, const Gdiplus::Font& font);
 
+// shape + reorder without the LTR embedding wrapper (see textshaper.cpp)
+std::wstring ShapeVisualOnly(const std::wstring& text,
+                             std::function<float(const std::wstring&)> measure);
+
 bool IsRtl(wchar_t c);
 std::wstring ToPersianDigits(const std::wstring& s);
 

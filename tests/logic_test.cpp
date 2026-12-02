@@ -200,11 +200,50 @@ static void DumpShaped(const std::wstring& in) {
     printf("]\n");
 }
 
+// Layers the app can be bitten by, checked independently:
+//   Shape()          -> presentation forms + visual (LTR) order + LTR embedding
+//   ShapeVisualOnly() -> the same without the embedding controls
+// If a platform renderer applies its own RTL pass to *visual* text, words come
+// back reversed; these checks pin down which layer is responsible.
+static void TestLayers() {
+    const wchar_t* words[] = {L"خانه", L"تقویم", L"دفترچه تلفن", L"پخش اذان", L"تنظیمات",
+                              L"درباره", L"اذان صبح"};
+    for (auto w : words) {
+        std::wstring full = shp::Shape(w, nullptr);
+        std::wstring core = shp::ShapeVisualOnly(w, nullptr);
+        // no invisible formatting characters: the font has no glyphs for them
+        CHECK_EQ_STR(full, core);
+        CHECK(full.find(L'\u202A') == std::wstring::npos);
+        CHECK(full.find(L'\u202C') == std::wstring::npos);
+        // non-joining letters (alef, dal, reh, zain) keep their isolated form,
+        // so the visual string must be exactly the letters in reverse order
+        std::wstring joined;
+        std::wstring word = L"\u0627\u062F\u0631\u0632";     // ا د ر ز
+        std::wstring revLetters;
+        for (auto it = word.rbegin(); it != word.rend(); ++it)
+            revLetters += shp::ShapeVisualOnly(std::wstring(1, *it), nullptr);
+        (void)joined;
+        CHECK_EQ_STR(shp::ShapeVisualOnly(word, nullptr), revLetters);
+    }
+}
+
 static void TestShaping() {
+    // The layout direction of the platform renderer must match our own layout.
+    // GDI+ defaults to the *user's* language for reading order on Windows; on a
+    // Persian Windows that means RTL, which re-reverses text we already put in
+    // visual order.  Under Wine/mingw the flag can be missing, so this is only a
+    // compile-time check: the code must not depend on the default.
+    printf("platform RTL default: %s\n",
+#ifdef GDIPLUS_DEFAULT_IS_RTL
+           "yes - StringFormatFlagsDirectionRightToLeft must be cleared explicitly"
+#else
+           "no"
+#endif
+    );
     // isolated letters stay isolated
-    CHECK_EQ_STR(shp::Shape(L"\u0627", nullptr), L"\uFE8D");             // alef isolated
+    CHECK_EQ_STR(shp::Shape(L"\u0627", nullptr), L"\uFE8D");
     // Persian word: "سلام" -> seen initial, lam medial, alef final(ligature)
-    std::wstring salam = shp::Shape(L"سلام", nullptr);
+    std::wstring salam = shp::ShapeVisualOnly(L"سلام", nullptr);
     printf("salam shaped: %04X %04X %04X\n", (unsigned)salam[0], (unsigned)salam[1],
            (unsigned)salam.size() > 2 ? (unsigned)salam[2] : 0);
     CHECK(salam.find(L'\uFE8D') != std::wstring::npos || salam.find(L'\uFEFC') != std::wstring::npos);
@@ -299,6 +338,7 @@ int main() {
     TestPrayer();
     printf("== text shaping\n");
     TestShaping();
+    TestLayers();
     printf("== occasions\n");
     TestOccasions();
     printf("== bundled azan presets\n");

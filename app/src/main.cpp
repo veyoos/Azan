@@ -69,6 +69,10 @@ bool ExtractResource(int id, const std::wstring& dest, const wchar_t* type) {
     return written == size;
 }
 
+namespace {
+HANDLE gOwnedFont = nullptr;   // AddFontMemResourceEx() handle, freed on exit
+}
+
 void EnsureBundledFiles() {
     std::wstring azanDir = util::JoinPath(AssetDir(), L"azan");
     std::wstring fontDir = util::JoinPath(AssetDir(), L"fonts");
@@ -91,11 +95,37 @@ void EnsureBundledFiles() {
         ExtractResource(snd.id, dest, L"BINARY");
     }
 
-    // register the BYekan font from the executable itself if it is not
-    // installed on the system yet
-    std::wstring fontFile = util::JoinPath(fontDir, L"BYekan-Azan.ttf");
+    // Register the BYekan font.  The file is written next to the exe or, when
+    // the install folder is read-only, into the user data folder.  If neither
+    // copy can be produced the font is loaded straight from the exe's resources,
+    // so Persian text never falls back to a Latin-only face.
+    const wchar_t* kFontName = L"BYekan-Azan.ttf";
+    std::wstring fontFile = util::JoinPath(fontDir, kFontName);
+    if (!util::FileExists(fontFile))
+        ExtractResource(IDA_FONT, fontFile, L"BINARY");
+    std::wstring dataFontDir = util::JoinPath(util::DataDir(), L"fonts");
+    util::MakeDirs(dataFontDir);
+    std::wstring dataFont = util::JoinPath(dataFontDir, kFontName);
+    if (!util::FileExists(fontFile) && !util::FileExists(dataFont))
+        ExtractResource(IDA_FONT, dataFont, L"BINARY");
+
+    int registered = 0;
     if (util::FileExists(fontFile))
-        AddFontResourceExW(fontFile.c_str(), FR_PRIVATE, nullptr);
+        registered += AddFontResourceExW(fontFile.c_str(), FR_PRIVATE, nullptr);
+    if (registered == 0 && util::FileExists(dataFont))
+        registered += AddFontResourceExW(dataFont.c_str(), FR_PRIVATE, nullptr);
+    if (registered == 0) {
+        HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(IDA_FONT), RT_RCDATA);
+        if (res && LoadResource(nullptr, res)) {
+            const void* data = LockResource(LoadResource(nullptr, res));
+            DWORD size = SizeofResource(nullptr, res);
+            if (data && size) {
+                DWORD n = 0;
+                HANDLE h = AddFontMemResourceEx(const_cast<void*>(data), size, nullptr, &n);
+                if (h) gOwnedFont = h;
+            }
+        }
+    }
 }
 
 std::wstring DefaultAzanFile() {
@@ -398,8 +428,7 @@ void PaintPopup(HWND hwnd) {
         ui::Card(g, r, 22);
         float px = 16;
         std::wstring slotName = gPopupSlot >= 0 ? SlotName(gPopupSlot) : L"اذان";
-        ui::Icon(g, gd::RectF(r.X + r.Width - 54, r.Y + 18, 34, 34), ui::IcoAzan, Th().accentDark,
-                 2.2f);
+        ui::BrandMark(g, gd::RectF(r.X + r.Width - 58, r.Y + 16, 38, 38), a.S(11));
         ui::Text(g, slotName, gd::RectF(r.X + 18, r.Y + 20, r.Width - 80, 30), px + 2, Th().text,
                  ui::AlignRight);
         PrayerTimes t = TodayTimes();
@@ -732,11 +761,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             DestroyWindow(hwnd);
             return 0;
         }
-        case WM_DESTROY: {
+        case WM_DESTROY:
+            if (gOwnedFont) {
+                RemoveFontMemResourceEx(gOwnedFont);
+                gOwnedFont = nullptr;
+            }
             KillTimer(hwnd, kTimerClock);
             PostQuitMessage(0);
             return 0;
-        }
         default: break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);

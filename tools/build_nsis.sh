@@ -81,10 +81,16 @@ cp COPYING "$ROOT/tools/nsis/COPYING"
 # headers and the contrib tree are plain files; the Windows stubs themselves
 # cannot be produced without a mingw cross compiler, so the ones already in the
 # tree are kept (makensis only needs *-unicode and *-ansi for x86).
-for d in Include Contrib Menu; do
+# Copy the source tree *over* the committed one (never delete first): the
+# committed tree carries the prebuilt files that cannot be produced here, such
+# as the plugin dlls and the Contrib/nsDialogs headers.
+if [ -d Include ]; then
+    rm -rf "$ROOT/tools/nsis/share/nsis/Include"
+    cp -r Include "$ROOT/tools/nsis/share/nsis/"
+fi
+for d in Contrib Menu; do
     [ -d "$d" ] || continue
-    rm -rf "$ROOT/tools/nsis/share/nsis/$d"
-    cp -r "$d" "$ROOT/tools/nsis/share/nsis/"
+    cp -r "$d/." "$ROOT/tools/nsis/share/nsis/$d/"
 done
 # the plugin dlls are prebuilt binaries that only ship in the Windows package
 # (nsDialogs.nsh and friends live in Contrib, which was copied above)

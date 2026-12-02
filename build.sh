@@ -21,6 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ZIG="${ZIG:-zig}"
+PYICON="python3"
 if ! command -v "$ZIG" >/dev/null 2>&1; then
     # zig may live in a virtualenv or in the ziglang pip package
     for cand in /tmp/venv/bin/python3 /tmp/zigvenv/bin/python3 python3; do
@@ -42,6 +43,11 @@ mkdir -p "$OBJ" "$APP/assets/azan" "$APP/assets/fonts"
 
 build_app() {
     echo "==> generating data tables"
+    # icons are derived from one master image (app/assets/icon-master.png);
+    # skipped when pillow is not installed, the generated files are committed
+    if [ -f app/assets/icon-master.png ]; then
+        "$PYICON" -c 'import PIL' 2>/dev/null && "$PYICON" tools/gen_icons.py >/dev/null || true
+    fi
     python3 tools/gen_occasions.py
     # the generated form tables are committed; fontTools is only needed to regen
     if [ -f app/assets/fonts/BYekan-Azan.ttf ] && python3 -c 'import fontTools' 2>/dev/null; then
@@ -51,7 +57,7 @@ build_app() {
     fi
 
     echo "==> compiling resources"
-    "$ZIG" rc app/res/app.rc "$OBJ/app.res"
+    "$ZIG" rc /c 65001 app/res/app.rc "$OBJ/app.res"   # /c: the .rc is UTF-8 without a BOM
 
     echo "==> compiling sources"
     SRC="app/src/util.cpp app/src/dates.cpp app/src/prayer.cpp app/src/occasions.cpp
@@ -85,7 +91,7 @@ build_app() {
     cp installer/license-fa.txt "$APP/" 2>/dev/null || true
     cp "installer/راهنما.txt" "$APP/" 2>/dev/null || true
     cp LICENSE-THIRD-PARTY.txt "$APP/" 2>/dev/null || true
-    printf 'AzanYar 1.0.1\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
+    printf 'AzanYar 1.0.2\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
 }
 
 build_installer() {

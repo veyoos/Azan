@@ -95,6 +95,22 @@ void ClearCache() {
 // typography without touching the layout constants.
 constexpr float kTextScale = 1.16f;
 
+// Explicit LTR base direction for every string format.
+//
+// The shaper already returns *visual* (left-to-right) glyph order, so GDI+ must
+// not apply a reading order of its own.  Building the formats without the
+// DirectionRightToLeft flag could still inherit the user's locale on some
+// systems, which re-reverses the text ("ه‌چن‌ها" style garbling) and turns the
+// ordinary spaces into tab stops.  Setting the flag set explicitly and clearing
+// the RTL bit makes the behaviour identical on every Windows locale.
+DWORD LtrFlags(DWORD extra = 0) {
+    // 0x2 is StringFormatFlagsDirectionVertical; the preview shim only declares
+    // the RTL bit, so the constant is spelled out here.
+    const DWORD kVertical = 0x2;
+    return (DWORD)((extra | gd::StringFormatFlagsNoWrap | gd::StringFormatFlagsNoClip) &
+                   ~(DWORD)gd::StringFormatFlagsDirectionRightToLeft & ~kVertical);
+}
+
 gd::Font* GetFont(float px) {
     px *= kTextScale;
     int key = (int)(px * 4.0f);
@@ -134,7 +150,7 @@ gd::StringFormat* CenterFormat() {
         gCenter = new gd::StringFormat();
         gCenter->SetAlignment(gd::StringAlignmentCenter);
         gCenter->SetLineAlignment(gd::StringAlignmentCenter);
-        gCenter->SetFormatFlags(gd::StringFormatFlagsNoWrap | gd::StringFormatFlagsNoClip);
+        gCenter->SetFormatFlags(LtrFlags());
         gCenter->SetTrimming(gd::StringTrimmingEllipsisCharacter);
     }
     return gCenter;
@@ -145,7 +161,7 @@ gd::StringFormat* RightFormat() {
         gRight = new gd::StringFormat();
         gRight->SetAlignment(gd::StringAlignmentFar);
         gRight->SetLineAlignment(gd::StringAlignmentCenter);
-        gRight->SetFormatFlags(gd::StringFormatFlagsNoWrap | gd::StringFormatFlagsNoClip);
+        gRight->SetFormatFlags(LtrFlags());
         gRight->SetTrimming(gd::StringTrimmingEllipsisCharacter);
     }
     return gRight;
@@ -156,7 +172,7 @@ gd::StringFormat* LeftFormat() {
         gLeft = new gd::StringFormat();
         gLeft->SetAlignment(gd::StringAlignmentNear);
         gLeft->SetLineAlignment(gd::StringAlignmentCenter);
-        gLeft->SetFormatFlags(gd::StringFormatFlagsNoWrap | gd::StringFormatFlagsNoClip);
+        gLeft->SetFormatFlags(LtrFlags());
         gLeft->SetTrimming(gd::StringTrimmingEllipsisCharacter);
     }
     return gLeft;
@@ -167,7 +183,7 @@ gd::StringFormat* CenterTopFormat() {
         gCenterTop = new gd::StringFormat();
         gCenterTop->SetAlignment(gd::StringAlignmentCenter);
         gCenterTop->SetLineAlignment(gd::StringAlignmentNear);
-        gCenterTop->SetFormatFlags(gd::StringFormatFlagsNoWrap | gd::StringFormatFlagsNoClip);
+        gCenterTop->SetFormatFlags(LtrFlags());
     }
     return gCenterTop;
 }

@@ -28,12 +28,10 @@ void DrawAbout(gd::Graphics& g, const gd::RectF& body) {
     float w = left.Width - a.S(44);
     float y = left.Y + a.S(24);
 
-    float av = a.S(76);
+    float av = a.S(92);
     gd::RectF avatar(left.X + left.Width / 2 - av / 2, y, av, av);
-    gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.55f);
-    ui::ConvexButton(g, avatar, av * 0.30f, false, &tint);
-    ui::Icon(g, gd::RectF(avatar.X + av * 0.20f, avatar.Y + av * 0.20f, av * 0.60f, av * 0.60f),
-             ui::IcoAzan, Th().accentDark, 2.6f);
+    // the app's own logo, drawn with the toolkit primitives
+    ui::BrandMark(g, avatar, av * 0.28f);
     y += av + a.S(12);
 
     ui::Text(g, APP_NAME_LAT, gd::RectF(x, y, w, a.S(26)), a.S(19), Th().text, ui::AlignCenter);
