@@ -466,12 +466,6 @@ void PaintRun(gd::Graphics& g, const gd::Font* f, const std::wstring& s, float p
     g.FillPath(Brush(color), &path);
 }
 
-// Vertical placement shared by every text call: the visual centre of the line
-// (baseline - ascent .. baseline + descent) is centred in the box.
-float BaselineFor(const RunLayout& m, const gd::RectF& box, bool verticalCenter) {
-    if (!verticalCenter) return box.Y + m.ascent;
-    return box.Y + box.Height * 0.5f + m.ascent - m.cell * 0.5f;
-}
 
 } // namespace
 
@@ -491,7 +485,9 @@ void Text(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float
     float x = box.X;
     if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
     else if (align == AlignRight) x = box.X + box.Width - m.width;
-    PaintRun(g, f, shaped, px, x, BaselineFor(m, box, verticalCenter), color);
+    float baseline = verticalCenter ? box.Y + box.Height * 0.5f + (m.ascent - m.cell) * 0.5f
+                                    : box.Y + m.ascent;
+    PaintRun(g, f, shaped, px, x, baseline, color);
 }
 
 void TextRaw(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
@@ -502,7 +498,9 @@ void TextRaw(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, fl
     float x = box.X;
     if (align == AlignCenter) x = box.X + (box.Width - m.width) * 0.5f;
     else if (align == AlignRight) x = box.X + box.Width - m.width;
-    PaintRun(g, f, text, px, x, BaselineFor(m, box, verticalCenter), color);
+    float baseline = verticalCenter ? box.Y + box.Height * 0.5f + (m.ascent - m.cell) * 0.5f
+                                    : box.Y + m.ascent;
+    PaintRun(g, f, text, px, x, baseline, color);
 }
 
 gd::RectF Measure(gd::Graphics& g, const std::wstring& text, float px) {

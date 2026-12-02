@@ -44,7 +44,7 @@ pip install ziglang              # کامپایلر zig (مینگ‌وی داخ�
 app/src/         کد C++17 (Win32 + GDI+): dates, prayer, occasions, textshaper,
                  theme, ui, audio, contacts, shell, screen_*, main
 app/assets/      فونت BYekan، فایل‌های اذان، آیکون
-installer/       اسکریپت NSIS، تصاویر نصب، پروانه و راهنما (فارسی)
+installer/       اسکریپت NSIS، تصاویر نصب و پروانه (فارسی)
 DevTools/preview ضبط‌کنندهٔ GDI+ و رستر Pillow برای بازبینی رابط کاربری روی لینوکس
 tests/           آزمون منطق تاریخ/اذان (g++ -Itests/shim ...)
 ```

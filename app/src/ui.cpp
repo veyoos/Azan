@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "resources.h"
 
 namespace ui {
 
@@ -263,7 +264,7 @@ void InsetPanel(gd::Graphics& g, const gd::RectF& r, float radius) {
                                  WithAlpha(Blend(t.surface, t.dark, 0.07f), 255),
                                  WithAlpha(Blend(t.surface, t.light, 0.62f), 255));
     g.FillPath(&grad, &p);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         gd::SolidBrush sh(WithAlpha(t.dark, 44 - i * 9));
         g.FillRectangle(&sh, gd::RectF(r.X + radius * 0.4f, r.Y, r.Width - radius * 0.8f, 2.0f));
         gd::SolidBrush hl(WithAlpha(t.light, 120 - i * 18));
@@ -513,6 +514,99 @@ void Scrollbar(gd::Graphics& g, const gd::RectF& track, float contentHeight, flo
 //  Everything is proportional to r, so one routine serves the 76px About avatar
 //  as well as the large logo on the About page.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+//  Illustrative icons - icons8 "3D sugary" set.
+//  Six 128x128 tiles in one 768x128 PNG, embedded as IDA_ICONS3D.  Windows
+//  decodes the PNG through a GDI+ stream; the offline preview build feeds the
+//  same pixels as a 32bpp bitmap, so both render identically.
+// ---------------------------------------------------------------------------
+#ifdef AZAN_PREVIEW
+#include "../res/icons/icons8-3d.rgba.h"   // same pixels as the PNG resource
+#define PIXEL_FORMAT_ARGB 0x0026200A
+#else
+#define PIXEL_FORMAT_ARGB PixelFormat32bppARGB
+#endif
+
+namespace {
+enum { kIconTile = 128, kIconCount = 7 };
+
+#ifndef AZAN_PREVIEW
+
+unsigned char* ReadResourceBytes(int id, DWORD* sizeOut) {
+    if (!sizeOut) return nullptr;
+    *sizeOut = 0;
+    HRSRC hres = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA);
+    if (!hres) return nullptr;
+    HGLOBAL mem = LoadResource(nullptr, hres);
+    DWORD size = SizeofResource(nullptr, hres);
+    if (!mem || size == 0) return nullptr;
+    void* data = LockResource(mem);
+    if (!data) return nullptr;
+    *sizeOut = size;
+    return (unsigned char*)data;
+}
+#endif  // !AZAN_PREVIEW
+
+gd::Bitmap* gIconSheet = nullptr;
+bool gIconSheetTried = false;
+
+gd::Bitmap* LoadIconSheet() {
+    if (gIconSheetTried) return gIconSheet;
+    gIconSheetTried = true;
+#ifdef AZAN_PREVIEW
+    // the preview build carries the pixels as a static array (no PNG decoder)
+    gIconSheet = new gd::Bitmap(kIconTile * kIconCount, kIconTile, kIconTile * 4,
+                                PIXEL_FORMAT_ARGB,
+                                const_cast<unsigned char*>(kIconSheetRGBA));
+#else
+    DWORD size = 0;
+    unsigned char* bytes = ReadResourceBytes(IDA_ICONS3D, &size);
+    if (!bytes || size == 0) return nullptr;
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (!mem) return nullptr;
+    void* dst = GlobalLock(mem);
+    if (!dst) { GlobalFree(mem); return nullptr; }
+    memcpy(dst, bytes, size);
+    GlobalUnlock(mem);
+    IStream* stream = nullptr;
+    if (CreateStreamOnHGlobal(mem, TRUE, &stream) == S_OK && stream) {
+        gIconSheet = gd::Bitmap::FromStream(stream);
+        stream->Release();
+    } else {
+        GlobalFree(mem);
+    }
+#endif
+    if (gIconSheet && gIconSheet->GetLastStatus() != gd::Ok) {
+        delete gIconSheet;
+        gIconSheet = nullptr;
+    }
+    return gIconSheet;
+}
+}  // namespace
+
+void IlluIcon(gd::Graphics& g, const gd::RectF& r, int which) {
+    if (which < 0 || which >= IlluCount) which = 0;
+    gd::Bitmap* sheet = LoadIconSheet();
+    float side = std::min(r.Width, r.Height);
+    float x = r.X + (r.Width - side) / 2.0f;
+    float y = r.Y + (r.Height - side) / 2.0f;
+    if (sheet) {
+        g.DrawImage(sheet, gd::RectF(x, y, side, side), which * kIconTile, 0, kIconTile,
+                    kIconTile, gd::UnitPixel);
+        return;
+    }
+    // Fallback (resources missing): a soft sugar-coloured disc so the layout
+    // keeps its shape instead of showing a hole.
+    gd::Color tints[IlluCount] = {
+        gd::Color(255, 236, 138, 172), gd::Color(255, 105, 190, 240),
+        gd::Color(255, 200, 160, 120), gd::Color(255, 158, 162, 172),
+        gd::Color(255, 226, 210, 176), gd::Color(255, 140, 96, 60),
+        gd::Color(255, 120, 190, 200)};
+    gd::SolidBrush b(tints[which]);
+    g.FillEllipse(&b, gd::RectF(x + side * 0.1f, y + side * 0.1f, side * 0.8f, side * 0.8f));
+}
+
 void BrandMark(gd::Graphics& g, const gd::RectF& r, float radius) {
     float s = std::min(r.Width, r.Height);
     float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;

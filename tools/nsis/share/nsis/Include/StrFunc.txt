@@ -171,10 +171,10 @@ How to use
 
     Example:
 
-      ${StrCase} $0 '"Vocï¿½" is "You" in English.' "U"
+      ${StrCase} $0 '"Você" is "You" in English.' "U"
                     [__(_)__()___()__()__(____)_]
 
-      $0 = '"VOCï¿½" IS "YOU" IN ENGLISH.'
+      $0 = '"VOCÊ" IS "YOU" IN ENGLISH.'
 
     =========================================================================
     *                                                               ${StrClb}
@@ -613,7 +613,7 @@ Version History
   and sections.
 - Added case-sensitive comparation option for StrStrAdv.
 - StrCase now uses System.dll which makes case conversions effective with
-all latin letters (i.e. ï¿½).
+all latin letters (i.e. ê).
 - Added switch case and original case for StrCase.
 - StrClbSet and StrClbGet removed, added StrClb.
 - Made compact the most usual operations inside the header file. File size

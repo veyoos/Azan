@@ -11,6 +11,7 @@
 #define IDA_AZAN_MEHDI   303
 #define IDA_AZAN_SALAVAT 304
 #define IDA_FONT        310
+#define IDA_ICONS3D     320
 
 IDA_AZAN_HASAN   RCDATA "assets/azan/Hasan-Rezaeiyan.mp3"
 IDA_AZAN_KARIM   RCDATA "assets/azan/Karim-Mansori.mp3"
@@ -18,6 +19,10 @@ IDA_AZAN_MEHDI   RCDATA "assets/azan/Mehdi-Yarrahi.mp3"
 IDA_AZAN_SALAVAT RCDATA "assets/azan/Salavat-Emam-Reza.mp3"
 
 IDA_FONT RCDATA "assets/fonts/BYekan-Azan.ttf"
+
+// Six icons8 "3D sugary" style tiles (128x128 each): home, calendar, praying
+// person, settings gear, mosque, Quran.
+IDA_ICONS3D RCDATA "icons/icons8-3d.png"
 
 IDI_ICON_APP ICON "app.ico"
 
@@ -55,12 +60,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Moien Farzan"
             VALUE "FileDescription",  "AzanYar - Prayer times, Persian calendar and contacts"
-            VALUE "FileVersion",      "1.0.4.0"
+            VALUE "FileVersion",      "1.0.5.0"
             VALUE "InternalName",     "AzanYar"
             VALUE "LegalCopyright",   "Copyright (C) 2026 Moien Farzan"
             VALUE "OriginalFilename", "AzanYar.exe"
             VALUE "ProductName",      "AzanYar"
-            VALUE "ProductVersion",   "1.0.4"
+            VALUE "ProductVersion",   "1.0.5"
             VALUE "Comments",         "Offline desktop app. Author: Moien Farzan"
         END
     END

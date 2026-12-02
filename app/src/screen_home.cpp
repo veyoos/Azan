@@ -47,7 +47,7 @@ void DrawPrayerList(gd::Graphics& g, const gd::RectF& r) {
     AppState& a = App();
     ui::Card(g, r, a.S(26));
     DrawSectionTitle(g, gd::RectF(r.X + a.S(18), r.Y + a.S(16), r.Width - a.S(36), a.S(44)),
-                     L"اوقات شرعی امروز", CurrentLocation().name, ui::IcoClock);
+                     L"اوقات شرعی امروز", CurrentLocation().name, 100 + ui::IlluMosque);
 
     PrayerTimes t = TodayTimes();
     int now = NowMinutes();
@@ -73,10 +73,12 @@ void DrawPrayerList(gd::Graphics& g, const gd::RectF& r) {
         ui::Text(g, PrayerName(idx), gd::RectF(row.X + a.S(10), row.Y, row.Width - a.S(20),
                                               row.Height),
                  a.S(15), tc, ui::AlignRight);
-        ui::Text(g, t.Text(idx), gd::RectF(row.X, row.Y, row.Width - a.S(14), row.Height), a.S(16),
-                 tc, ui::AlignLeft);
+        ui::Text(g, t.Text(idx), gd::RectF(row.X + a.S(18), row.Y, row.Width - a.S(36), row.Height),
+                 a.S(16), tc, ui::AlignLeft);
         if (isNext) {
-            gd::RectF dot(row.X + a.S(14), row.Y + row.Height / 2 - a.S(4), a.S(8), a.S(8));
+            // the little marker sits at the right end so it never lands on the time
+            gd::RectF dot(row.X + row.Width - a.S(16), row.Y + row.Height / 2 - a.S(4), a.S(8),
+                          a.S(8));
             gd::SolidBrush b(Th().accent);
             g.FillEllipse(&b, gd::RectF(dot.X, dot.Y, dot.Width, dot.Height));
         }
@@ -98,9 +100,9 @@ void DrawQuickActions(gd::Graphics& g, const gd::RectF& r) {
     AppState& a = App();
     ui::Card(g, r, a.S(26));
     DrawSectionTitle(g, gd::RectF(r.X + a.S(18), r.Y + a.S(14), r.Width - a.S(36), a.S(40)),
-                     L"دسترسی سریع", L"", ui::IcoStar);
+                     L"دسترسی سریع", L"", 100 + ui::IlluCalendar);
     const wchar_t* labels[] = {L"تقویم", L"دفترچه تلفن", L"پخش اذان", L"تنظیمات"};
-    const int icons[] = {ui::IcoCalendar, ui::IcoContacts, ui::IcoSpeaker, ui::IcoSettings};
+    const int icons[] = {ui::IlluCalendar, ui::IlluContacts, ui::IlluMosque, ui::IlluSettings};
     const int pages[] = {PageCalendar, PageContacts, PageAzan, PageSettings};
     float x0 = r.X + a.S(16);
     float y0 = r.Y + a.S(66);
@@ -112,12 +114,19 @@ void DrawQuickActions(gd::Graphics& g, const gd::RectF& r) {
         bool hover = ui::Hovered(b);
         gd::Color tint = hover ? ui::Blend(Th().surface, Th().light, 0.35f) : Th().surface;
         ui::ConvexButton(g, b, a.S(18), false, &tint);
-        float ico = a.S(24);
-        ui::Icon(g, gd::RectF(b.X + b.Width / 2 - ico / 2, b.Y + a.S(14), ico, ico), icons[i],
-                 Th().accentDark, 2.0f);
+        float ico = a.S(40);
+        gd::RectF ic(b.X + b.Width / 2 - ico / 2, b.Y + a.S(10), ico, ico);
+        ui::IlluIcon(g, ic, icons[i]);
         ui::Text(g, labels[i], gd::RectF(b.X, b.Y + bh - a.S(34), b.Width, a.S(26)), a.S(14),
                  Th().text, ui::AlignCenter);
-        if (ui::Clicked(b)) { a.page = pages[i]; a.needRepaint = true; }
+        if (ui::Clicked(b)) {
+            a.page = pages[i];
+            if (a.page == PageCalendar) {
+                a.calView = cal::Today();
+                a.selected = cal::Today();
+            }
+            a.needRepaint = true;
+        }
     }
 }
 
@@ -125,7 +134,7 @@ void DrawOccasionCard(gd::Graphics& g, const gd::RectF& r) {
     AppState& a = App();
     ui::Card(g, r, a.S(26));
     DrawSectionTitle(g, gd::RectF(r.X + a.S(18), r.Y + a.S(14), r.Width - a.S(36), a.S(40)),
-                     L"مناسبت‌های امروز", L"", ui::IcoStar);
+                     L"مناسبت‌های امروز", L"", 100 + ui::IlluQuran);
     auto occ = OccasionsForJalali(cal::Today());
     float y = r.Y + a.S(62);
     float rowH = a.S(30);

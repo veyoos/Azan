@@ -153,72 +153,77 @@ void DrawGrid(gd::Graphics& g, const gd::RectF& area) {
 void DrawMonthHeader(gd::Graphics& g, const gd::RectF& r) {
     AppState& a = App();
     ui::Card(g, r, a.S(24));
-    float btn = a.S(34);
-    float y = r.Y + (r.Height - btn) / 2;
-    float h = r.Height * 0.40f;
+    float btn = a.S(32);
+    float gap = a.S(6);
+    float y = r.Y + a.S(10);
 
-    // right side: month/year title
-    gd::RectF titleArea(r.X + r.Width - a.S(300), r.Y + a.S(6), a.S(288), h);
+    // Right-to-left: the navigation cluster sits on the right edge and the title
+    // takes the remaining space on the left, so nothing can overlap even when the
+    // window is narrow.
+    const int kButtons = 5;
+    float cluster = kButtons * btn + (kButtons - 1) * gap;
+    float bx = r.X + r.Width - a.S(14);
+    auto buttonAt = [&](gd::RectF b, int icon) {
+        return ui::Button(g, b, L"", 12, false, true, icon);
+    };
+    // Reading right to left the row is:  امروز | سال | -> <- | سال -> <-
+    // (the outer pair steps the month, the inner pair the year).  Every button is
+    // positioned from the previous one, so nothing can overlap or leave the card.
+    gd::RectF b5(bx - btn, y, btn, btn); bx = b5.X - gap;
+    if (buttonAt(b5, ui::IcoNext)) { ShiftMonth(a, -1); a.needRepaint = true; }
+    gd::RectF b4(bx - btn, y, btn, btn); bx = b4.X - gap;
+    if (buttonAt(b4, ui::IcoPrev)) { ShiftMonth(a, 1); a.needRepaint = true; }
+    gd::RectF yearR(bx - a.S(64), y, a.S(64), btn); bx = yearR.X - gap;
+    ui::Text(g, L"سال " + util::FaDigits(a.calView.y), yearR, a.S(12), Th().textSoft,
+             ui::AlignCenter);
+    gd::RectF b2(bx - btn, y, btn, btn); bx = b2.X - gap;
+    if (buttonAt(b2, ui::IcoPrev)) {
+        a.calView.y = std::min(kMaxYear, a.calView.y + 1);
+        a.needRepaint = true;
+    }
+    gd::RectF b1(bx - btn, y, btn, btn); bx = b1.X - gap;
+    if (buttonAt(b1, ui::IcoNext)) {
+        a.calView.y = std::max(kMinYear, a.calView.y - 1);
+        a.needRepaint = true;
+    }
+    gd::RectF todayR(bx - a.S(64), y, a.S(64), btn);
+    if (ui::Button(g, todayR, L"امروز", a.S(12))) {
+        a.calView = cal::Today();
+        a.selected = cal::Today();
+        a.calendarDetails = true;
+        a.needRepaint = true;
+    }
+
+    // Title + Gregorian range on the left half.
+    float titleW = r.Width - cluster - a.S(120);
+    if (titleW < a.S(150)) titleW = a.S(150);
+    gd::RectF titleArea(r.X + a.S(16), r.Y + a.S(6), titleW, r.Height * 0.44f);
     ui::Text(g, cal::JalaliMonthName(a.calView.m) + L" " + util::FaDigits(a.calView.y), titleArea,
-             a.S(20), Th().text, ui::AlignRight);
+             a.S(19), Th().text, ui::AlignLeft);
     GDate gd = cal::JdnToGregorian(cal::JalaliToJdn(JDate{a.calView.y, a.calView.m, 1}));
     GDate gdEnd = cal::JdnToGregorian(cal::JalaliToJdn(
         JDate{a.calView.y, a.calView.m, cal::JalaliMonthDays(a.calView.y, a.calView.m)}));
     std::wstring sub = L"میلادی: " + util::FaDigits(gd.d) + L" " + cal::GregorianMonthName(gd.m) +
                        L" تا " + util::FaDigits(gdEnd.d) + L" " + cal::GregorianMonthName(gdEnd.m) +
                        L" " + util::FaDigits(gdEnd.y);
-    ui::Text(g, sub, gd::RectF(titleArea.X, r.Y + h + a.S(4), titleArea.Width, h * 0.82f),
-             a.S(12), Th().textSoft, ui::AlignRight);
+    ui::Text(g, sub, gd::RectF(titleArea.X, titleArea.Y + titleArea.Height, titleW, a.S(18)),
+             a.S(11), Th().textSoft, ui::AlignLeft);
 
-    // navigation cluster, left aligned
-    float bx = r.X + a.S(14);
-    auto navButton = [&](int icon, bool enabled, const wchar_t* tip) {
-        gd::RectF b(bx, y, btn, btn);
-        bx += btn + a.S(8);
-        if (enabled && ui::Button(g, b, L"", 12, false, true, icon)) return true;
-        if (!enabled) {
-            gd::Color tint = ui::Blend(Th().surface, Th().dark, 0.10f);
-            ui::ConvexButton(g, b, btn / 2, false, &tint);
-            ui::Icon(g, gd::RectF(b.X + btn * 0.28f, b.Y + btn * 0.28f, btn * 0.44f, btn * 0.44f),
-                     icon, ui::WithAlpha(Th().textSoft, 90));
-        }
-        return false;
-    };
-    if (navButton(ui::IcoNext, true, L"")) { ShiftMonth(a, -1); a.needRepaint = true; }
-    if (navButton(ui::IcoPrev, true, L"")) { ShiftMonth(a, 1); a.needRepaint = true; }
-    gd::RectF yearLbl(bx, y, a.S(92), btn);
-    ui::Text(g, L"سال " + util::FaDigits(a.calView.y), yearLbl, a.S(12), Th().textSoft,
-             ui::AlignRight);
-    bx += a.S(96);
-    if (navButton(ui::IcoPrev, a.calView.y > kMinYear, L"")) {
-        a.calView.y = std::max(kMinYear, a.calView.y - 1);
-        a.needRepaint = true;
-    }
-    if (navButton(ui::IcoNext, a.calView.y < kMaxYear, L"")) {
-        a.calView.y = std::min(kMaxYear, a.calView.y + 1);
-        a.needRepaint = true;
-    }
-    bx += a.S(6);
-    gd::RectF todayR(bx, y, a.S(72), btn);
-    if (ui::Button(g, todayR, L"امروز", a.S(12))) {
-        a.calView = cal::Today();
-        a.selected = cal::Today();
-        a.needRepaint = true;
-    }
-    bx += a.S(80);
-
-    // legend
-    float ly = r.Y + r.Height * 0.62f;
+    // legend under the buttons, right aligned, small dots
+    float ly = r.Y + r.Height - a.S(16);
+    float lx = r.X + r.Width - a.S(14) - a.S(214);
     gd::SolidBrush hb(Th().holiday);
-    g.FillEllipse(&hb, gd::RectF(bx, ly, a.S(7), a.S(7)));
-    ui::Text(g, L"تعطیل", gd::RectF(bx + a.S(11), r.Y, a.S(44), r.Height), a.S(11), Th().textSoft,
-             ui::AlignRight);
+    g.FillEllipse(&hb, gd::RectF(lx, ly + a.S(4), a.S(6), a.S(6)));
+    ui::Text(g, L"تعطیل", gd::RectF(lx + a.S(9), ly, a.S(40), a.S(16)), a.S(10), Th().textSoft,
+             ui::AlignLeft);
     gd::SolidBrush ab(Th().accent);
-    g.FillEllipse(&ab, gd::RectF(bx + a.S(62), ly, a.S(7), a.S(7)));
-    ui::Text(g, L"مناسبت", gd::RectF(bx + a.S(73), r.Y, a.S(50), r.Height), a.S(11), Th().textSoft,
-             ui::AlignRight);
-    ui::Text(g, L"عدد کوچک = تاریخ میلادی", gd::RectF(bx + a.S(130), r.Y, a.S(150), r.Height),
-             a.S(10), ui::WithAlpha(Th().textSoft, 190), ui::AlignRight);
+    g.FillEllipse(&ab, gd::RectF(lx + a.S(56), ly + a.S(4), a.S(6), a.S(6)));
+    ui::Text(g, L"مناسبت", gd::RectF(lx + a.S(65), ly, a.S(46), a.S(16)), a.S(10), Th().textSoft,
+             ui::AlignLeft);
+    gd::SolidBrush gb(ui::WithAlpha(Th().textSoft, 170));
+    g.FillEllipse(&gb, gd::RectF(lx + a.S(120), ly + a.S(4), a.S(6), a.S(6)));
+    ui::Text(g, L"تاریخ میلادی", gd::RectF(lx + a.S(129), ly, a.S(80), a.S(16)), a.S(10),
+             ui::WithAlpha(Th().textSoft, 210), ui::AlignLeft);
 }
 
 void DrawDayDetails(gd::Graphics& g, const gd::RectF& r) {
@@ -250,19 +255,19 @@ void DrawDayDetails(gd::Graphics& g, const gd::RectF& r) {
     // conversion rows (clicking a day shows the Gregorian equivalent)
     gd::RectF row1(x, y, w, a.S(34));
     ui::InsetPanel(g, row1, a.S(12));
-    ui::Text(g, L"میلادی", gd::RectF(row1.X + a.S(12), row1.Y, a.S(60), row1.Height), a.S(12),
+    ui::Text(g, L"میلادی", gd::RectF(row1.X + a.S(14), row1.Y, a.S(54), row1.Height), a.S(12),
              Th().textSoft, ui::AlignRight);
-    ui::Text(g, cal::GregorianDateText(gd), gd::RectF(row1.X, row1.Y, row1.Width - a.S(80),
-                                                      row1.Height),
-             a.S(14), Th().text, ui::AlignLeft);
+    ui::Text(g, cal::GregorianDateText(gd),
+             gd::RectF(row1.X + a.S(76), row1.Y, row1.Width - a.S(92), row1.Height), a.S(14),
+             Th().text, ui::AlignLeft);
     y += a.S(40);
     gd::RectF row2(x, y, w, a.S(34));
     ui::InsetPanel(g, row2, a.S(12));
-    ui::Text(g, L"قمری", gd::RectF(row2.X + a.S(12), row2.Y, a.S(60), row2.Height), a.S(12),
+    ui::Text(g, L"قمری", gd::RectF(row2.X + a.S(14), row2.Y, a.S(54), row2.Height), a.S(12),
              Th().textSoft, ui::AlignRight);
-    ui::Text(g, cal::HijriDateText(hd), gd::RectF(row2.X, row2.Y, row2.Width - a.S(80),
-                                                  row2.Height),
-             a.S(14), Th().text, ui::AlignLeft);
+    ui::Text(g, cal::HijriDateText(hd),
+             gd::RectF(row2.X + a.S(76), row2.Y, row2.Width - a.S(92), row2.Height), a.S(14),
+             Th().text, ui::AlignLeft);
     y += a.S(44);
 
     if (holiday) {
@@ -309,11 +314,11 @@ void DrawDayDetails(gd::Graphics& g, const gd::RectF& r) {
         gd::RectF cell(x + w - (col + 1) * cw - a.S(4), py + a.S(22) + row * a.S(23),
                        cw - a.S(8), a.S(21));
         bool soft = (order[i] == P_SUNRISE || order[i] == P_SUNSET || order[i] == P_MIDNIGHT);
-        ui::Text(g, PrayerName(order[i]), gd::RectF(cell.X + a.S(44), cell.Y, cell.Width - a.S(44),
-                                                    cell.Height),
-                 a.S(11), soft ? Th().textSoft : Th().text, ui::AlignRight);
-        ui::Text(g, t.Text(order[i]), gd::RectF(cell.X, cell.Y, a.S(42), cell.Height), a.S(11),
-                 soft ? Th().textSoft : Th().accentDark, ui::AlignRight);
+        ui::Text(g, PrayerName(order[i]),
+                 gd::RectF(cell.X + a.S(58), cell.Y, cell.Width - a.S(58), cell.Height), a.S(11),
+                 soft ? Th().textSoft : Th().text, ui::AlignRight);
+        ui::Text(g, t.Text(order[i]), gd::RectF(cell.X, cell.Y, a.S(56), cell.Height), a.S(11),
+                 soft ? Th().textSoft : Th().accentDark, ui::AlignLeft);
     }
 }
 

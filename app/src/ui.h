@@ -68,6 +68,14 @@ void Scrollbar(gd::Graphics& g, const gd::RectF& track, float contentHeight, flo
 // so it renders identically on every machine and in the offline preview).
 void BrandMark(gd::Graphics& g, const gd::RectF& r, float radius);
 
+// Illustrative (icons8 "3D sugary") icons: 0 home, 1 calendar, 2 praying person,
+// 3 settings, 4 mosque, 5 Quran, 6 contacts.
+enum Illu {
+    IlluHome = 0, IlluCalendar, IlluPray, IlluSettings, IlluMosque, IlluQuran, IlluContacts,
+    IlluCount
+};
+void IlluIcon(gd::Graphics& g, const gd::RectF& r, int which);
+
 // Icon ids used above
 enum Ico {
     IcoAzan = 1, IcoCalendar, IcoContacts, IcoSettings, IcoInfo, IcoMinus, IcoClose,

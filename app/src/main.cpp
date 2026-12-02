@@ -387,7 +387,7 @@ static void AzanTickWorker() {
     long long today = (long long)cal::TodayJdn();
     PrayerTimes t = TodayTimes();
     int now = NowMinutes();
-    for (int slot = 0; slot < 4; slot++) {
+    for (int slot = 0; slot < 3; slot++) {
         int idx = SlotPrayerIndex(slot);
         if (t.minutes[idx] == now && a.lastAzanMinute[slot] != today * 1440 + now) {
             a.lastAzanMinute[slot] = today * 1440 + now;
@@ -408,7 +408,7 @@ static void AzanTickWorker() {
     int nowSec = NowSeconds();
     int windowSec = std::max(1, Cfg().preReminderMin) * 60;
     int soonest = -1, soonestLeft = windowSec + 1;
-    for (int slot = 0; slot < 4; slot++) {
+    for (int slot = 0; slot < 3; slot++) {
         if (!Cfg().azanEnabled[slot]) continue;
         int idx = SlotPrayerIndex(slot);
         int left = t.minutes[idx] * 60 - nowSec;
@@ -529,6 +529,19 @@ LRESULT CALLBACK PopupProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             (void)dc;
             return 0;
         }
+        case WM_LBUTTONDBLCLK: {
+            // double clicking the custom title bar toggles maximise, like a caption
+            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            float sc = App().S(1);
+            if (pt.y < (int)(52 * sc) && pt.x < rc.right - (int)(150 * sc) &&
+                pt.x > (int)(130 * sc)) {
+                ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+                return 0;
+            }
+            break;
+        }
         case WM_LBUTTONDOWN: {
             ui::In.mouse = gd::PointF((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
             ui::In.down = true;
@@ -647,7 +660,11 @@ void HandleCommand(WPARAM wp) {
     AppState& a = App();
     switch (LOWORD(wp)) {
         case IDM_HOME: a.page = PageHome; break;
-        case IDM_CALENDAR: a.page = PageCalendar; break;
+        case IDM_CALENDAR:
+            a.calView = cal::Today();
+            a.selected = cal::Today();
+            a.page = PageCalendar;
+            break;
         case IDM_CONTACTS: a.page = PageContacts; break;
         case IDM_AZAN: a.page = PageAzan; break;
         case IDM_SETTINGS: a.page = PageSettings; break;
@@ -707,9 +724,24 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 RECT rc;
                 GetClientRect(hwnd, &rc);
                 float s = a.S(1);
+                // resize frames of the borderless window
+                const int grip = (int)(6 * s);
+                if (pt.x < grip) {
+                    if (pt.y < grip) return HTTOPLEFT;
+                    if (pt.y > rc.bottom - grip) return HTBOTTOMLEFT;
+                    return HTLEFT;
+                }
+                if (pt.x > rc.right - grip) {
+                    if (pt.y < grip) return HTTOPRIGHT;
+                    if (pt.y > rc.bottom - grip) return HTBOTTOMRIGHT;
+                    return HTRIGHT;
+                }
+                if (pt.y < grip) return HTTOP;
+                if (pt.y > rc.bottom - grip) return HTBOTTOM;
                 bool inTitle = pt.y >= 0 && pt.y < (int)(52 * s);
-                bool overButtons = (pt.x < (int)(120 * s)) ||                    // close + minimize
-                                   (pt.x > rc.right - (int)(230 * s));           // theme + clock
+                // the custom buttons live at the two ends of the title bar
+                bool overButtons = (pt.x > rc.right - (int)(150 * s)) ||
+                                   (pt.x < (int)(130 * s));
                 if (inTitle && !overButtons) return HTCAPTION;
             }
             return hit;
@@ -865,6 +897,28 @@ void ShowAppMenu(HWND hwnd) {
 
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
+    // ---- single instance ---------------------------------------------------
+    // Starting the app again (for example from the desktop shortcut while it is
+    // already running in the tray) must not create a second copy: the running
+    // window is brought to the front and the new process exits immediately.
+    HANDLE instanceMutex = CreateMutexW(nullptr, TRUE, L"AzanYar.SingleInstance.v1");
+    bool alreadyRunning = instanceMutex && GetLastError() == ERROR_ALREADY_EXISTS;
+    if (alreadyRunning) {
+        HWND existing = FindWindowW(L"AzanYarMainWindow", nullptr);
+        if (existing) {
+            if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+            ShowWindow(existing, SW_SHOW);
+            SetForegroundWindow(existing);
+            PostMessageW(existing, WM_COMMAND, ID_TRAY_SHOW, 0);
+        }
+        MessageBoxW(nullptr,
+                    L"برنامه اذان‌یار همین حالا باز است.\n"
+                    L"می‌توانید آن را از نوار وظیفه یا سینی سیستم باز کنید.",
+                    L"اذان‌یار", MB_OK | MB_ICONINFORMATION);
+        if (instanceMutex) CloseHandle(instanceMutex);
+        return 0;
+    }
+
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     gd::GdiplusStartupInput gsi;
@@ -881,14 +935,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
     if (!Cfg().manualLocation && Cfg().cityIndex < 0) Cfg().cityIndex = kDefaultCity;
     SetTheme(Cfg().theme);
     EnsureBundledFiles();
-    if (Cfg().azanFile[0].empty() && Cfg().azanFile[1].empty() && Cfg().azanFile[2].empty() &&
-        Cfg().azanFile[3].empty()) {
+    if (Cfg().azanFile[0].empty() && Cfg().azanFile[1].empty() && Cfg().azanFile[2].empty()) {
         std::wstring def = DefaultAzanFile();
-        for (int i = 0; i < 4; i++) Cfg().azanFile[i] = def;
-        Cfg().azanEnabled[0] = true;
-        Cfg().azanEnabled[1] = true;
-        Cfg().azanEnabled[2] = true;
-        Cfg().azanEnabled[3] = true;
+        for (int i = 0; i < 3; i++) Cfg().azanFile[i] = def;
+        for (int i = 0; i < 3; i++) Cfg().azanEnabled[i] = true;
         SaveSettings();
     }
     App().book.Load();
@@ -912,9 +962,25 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
 
     int w = (int)(1240 * App().scale), h = (int)(820 * App().scale);
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    // The app draws its own title bar with its own buttons, so the native caption
+    // (minimise / maximise / close in the top right corner) is removed: a popup
+    // frame with a thick frame keeps resizing and the drop shadow while showing no
+    // system buttons at all.
     gWnd = CreateWindowExW(0, kClassName, L"اذان‌یار — اوقات شرعی، تقویم و دفترچه تلفن",
-                           WS_OVERLAPPEDWINDOW, (sw - w) / 2, (sh - h) / 2, w, h, nullptr,
-                           nullptr, hInst, nullptr);
+                           WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX |
+                               WS_CLIPCHILDREN,
+                           (sw - w) / 2, (sh - h) / 2, w, h, nullptr, nullptr, hInst, nullptr);
+    // rounded corners on Windows 11 (ignored on older versions)
+    {
+        enum { kDwmWindowCornerPreference = 33, kDwmrWindowCornerRound = 2 };
+        HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+        if (dwm) {
+            auto set = (HRESULT(WINAPI*)(HWND, DWORD, const void*, DWORD))GetProcAddress(
+                dwm, "DwmSetWindowAttribute");
+            int pref = kDwmrWindowCornerRound;
+            if (set) set(gWnd, kDwmWindowCornerPreference, &pref, sizeof(pref));
+        }
+    }
     if (!gWnd) return 1;
     App().hwnd = gWnd;
 
@@ -933,6 +999,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int) {
     }
 
     audio::Stop();
+    if (instanceMutex) {
+        ReleaseMutex(instanceMutex);
+        CloseHandle(instanceMutex);
+    }
     if (gGdiplusReady) gd::GdiplusShutdown(gGdiToken);
     CoUninitialize();
     return 0;

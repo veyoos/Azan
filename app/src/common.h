@@ -37,7 +37,7 @@
 // ---- application identity -------------------------------------------------
 #define APP_NAME      L"اذان‌یار"
 #define APP_NAME_LAT  L"AzanYar"
-#define APP_VERSION   L"1.0.4"
+#define APP_VERSION   L"1.0.5"
 #define APP_AUTHOR    L"معین فرزان"
 #define APP_AUTHOR_LAT L"Moien Farzan"
 #define APP_ID        L"MoienFarzan.AzanYar"
@@ -89,8 +89,9 @@ struct Settings {
     int    hijriAdjust = 0;         // -2..+2 days
 
     // azan playback  (0 = fajr, 1 = dhuhr, 2 = asr, 3 = maghrib)
-    bool   azanEnabled[4] = {true, true, true, true};
-    std::wstring azanFile[4] = {L"", L"", L"", L""};
+    // azan slots: 0 = fajr, 1 = dhuhr, 2 = maghrib (asr azan was removed)
+    bool   azanEnabled[3] = {true, true, true};
+    std::wstring azanFile[3] = {L"", L"", L""};
     int    volume      = 85;
     bool   showAzanPopup = true;
     bool   playTestOnSelect = false;

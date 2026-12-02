@@ -453,6 +453,37 @@ static void TestCities() {
             }
 }
 
+// The reference is bahesab.ir/time/sirjan for 1405/09/11 (2026-12-02):
+// fajr 05:02, sunrise 06:25, noon 11:37, asr 14:29, sunset 16:48, maghrib 17:07,
+// isha 17:53, midnight 22:55.  A minute of tolerance covers the fact that the
+// sites publish rounded values computed with a slightly different ephemeris.
+static void TestPrayerReference() {
+    printf("== prayer times vs bahesab.ir (Sirjan)\n");
+    GeoLocation loc;
+    loc.lat = 29.4519;
+    loc.lon = 55.6814;
+    loc.tzOffsetMin = 210;
+    loc.name = L"سیرجان";
+    PrayerTimes t = ComputePrayerTimes(JDate{1405, 9, 11}, loc, 0, 0);
+    struct { int id; int expect; const char* label; } rows[] = {
+        {P_FAJR, 5 * 60 + 2, "fajr"},      {P_SUNRISE, 6 * 60 + 25, "sunrise"},
+        {P_DHUHR, 11 * 60 + 37, "noon"},   {P_ASR, 14 * 60 + 29, "asr"},
+        {P_SUNSET, 16 * 60 + 48, "sunset"},{P_MAGHRIB, 17 * 60 + 7, "maghrib"},
+        {P_ISHA, 17 * 60 + 53, "isha"},    {P_MIDNIGHT, 22 * 60 + 55, "midnight"},
+    };
+    for (auto& r : rows) {
+        int got = t.minutes[r.id];
+        int diff = got - r.expect;
+        if (diff < 0) diff = -diff;
+        printf("  %-9s %02d:%02d (reference %02d:%02d)%s\n", r.label, got / 60, got % 60,
+               r.expect / 60, r.expect % 60, diff > 1 ? "  <-- differs" : "");
+        CHECK(diff <= 1);
+    }
+    CHECK(t.valid);
+    // every value must be a sane clock time, never a negative or unset number
+    for (int i = 0; i < P_COUNT; i++) CHECK(t.minutes[i] >= 0 && t.minutes[i] < 1440);
+}
+
 static void TestOccasions() {
     // 1 Farvardin is a holiday, 13 Farvardin too, Fridays always
     CHECK(cal::IsJalaliHoliday(JDate{1405, 1, 1}));
@@ -499,7 +530,8 @@ static void ReminderSettingsRoundTrip() {
     CHECK(Cfg().preReminder == true);
     CHECK(Cfg().preReminderMin == 10);
     CHECK(Cfg().playSalavat == true);
-    for (int i = 0; i < 4; i++) CHECK(Cfg().azanEnabled[i] == true);
+    // three azan slots: fajr, dhuhr, maghrib (asr azan was removed)
+    for (int i = 0; i < 3; i++) CHECK(Cfg().azanEnabled[i] == true);
 }
 
 int main() {
@@ -514,6 +546,7 @@ int main() {
     TestShaping();
     TestLayers();
     TestCities();
+    TestPrayerReference();
     printf("== occasions\n");
     TestOccasions();
     printf("== bundled azan presets\n");

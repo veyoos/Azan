@@ -20,4 +20,5 @@
 #define IDA_AZAN_MEHDI    303
 #define IDA_AZAN_SALAVAT  304
 #define IDA_FONT          310
+#define IDA_ICONS3D       320
 #define IDA_OCCASIONS     320

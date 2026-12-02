@@ -123,6 +123,7 @@ public:
 };
 
 class Graphics;
+class Bitmap;
 class StringFormat;
 
 class GraphicsPath {
@@ -338,6 +339,10 @@ public:
     struct ClipState { bool active = false; Region region; };
     std::vector<ClipState> clipStack;
 
+    // DrawImage is recorded with the source sheet identified by its pixel data
+    // pointer; the rasterizer resolves that to the PNG the app unpacked.
+    Status DrawImage(const Bitmap* src, const RectF& dst, float sx, float sy, float sw, float sh,
+                     int unit);
     Status SetSmoothingMode(int) { return Ok; }
     Status SetPixelOffsetMode(int) { return Ok; }
     Status SetTextRenderingHint(int) { return Ok; }
@@ -616,3 +621,40 @@ inline Status GdiplusStartup(unsigned long long* token, const GdiplusStartupInpu
 inline void GdiplusShutdown(unsigned long long) {}
 
 } // namespace Gdiplus
+
+namespace Gdiplus {
+
+// A 32bpp image whose pixels already live in the caller's buffer (the preview
+// build embeds the icon sheet as raw RGBA instead of a PNG).
+class Bitmap {
+public:
+    Bitmap(int w, int h, int stride, int /*format*/, unsigned char* pixels)
+        : w_(w), h_(h), stride_(stride), px_(pixels), last_(Ok) {}
+    int GetWidth() const { return w_; }
+    int GetHeight() const { return h_; }
+    Status GetLastStatus() const { return last_; }
+    const unsigned char* Pixels() const { return px_; }
+    int Stride() const { return stride_; }
+
+private:
+    int w_, h_, stride_;
+    unsigned char* px_;
+    Status last_;
+};
+
+inline Status Graphics::DrawImage(const Bitmap* src, const RectF& dst, float sx, float sy,
+                                  float sw, float sh, int unit) {
+    if (!src) return InvalidParameter;
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+             "{\"t\":\"image\",\"r\":[%.2f,%.2f,%.2f,%.2f],\"src\":[%.1f,%.1f,%.1f,%.1f],"
+             "\"w\":%d,\"h\":%d,\"px\":\"%p\",\"unit\":%d,\"clip\":",
+             dst.X, dst.Y, dst.Width, dst.Height, sx, sy, sw, sh, src->GetWidth(),
+             src->GetHeight(), (const void*)src->Pixels(), unit);
+    std::string json = buf;
+    json += ClipJson() + "}";
+    Rec::emit(json);
+    return Ok;
+}
+
+}  // namespace Gdiplus

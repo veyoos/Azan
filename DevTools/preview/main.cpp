@@ -37,12 +37,10 @@ int main(int argc, char** argv) {
     a.azanSlot = 0;
     Cfg().azanEnabled[0] = true;
     Cfg().azanEnabled[1] = true;
-    Cfg().azanEnabled[2] = false;
-    Cfg().azanEnabled[3] = true;
+    Cfg().azanEnabled[2] = true;
     Cfg().azanFile[0] = L"assets/azan/Hasan-Rezaeiyan.mp3";
-    Cfg().azanFile[1] = L"assets/azan/Hasan-Rezaeiyan.mp3";
-    Cfg().azanFile[2] = L"assets/azan/Karim-Mansori.mp3";
-    Cfg().azanFile[3] = L"assets/azan/Mehdi-Yarrahi.mp3";
+    Cfg().azanFile[1] = L"assets/azan/Karim-Mansori.mp3";
+    Cfg().azanFile[2] = L"assets/azan/Mehdi-Yarrahi.mp3";
     if (std::string(extra) == "dark-settings") a.page = PageSettings;
 
     bool reminderCard = std::string(extra) == "reminder";

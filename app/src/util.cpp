@@ -196,7 +196,7 @@ std::wstring Settings::ToJson() const {
     j += "  \"method\": " + std::to_string(method) + ",\n";
     j += "  \"asrJuristic\": " + std::to_string(asrJuristic) + ",\n";
     j += "  \"hijriAdjust\": " + std::to_string(hijriAdjust) + ",\n";
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         j += "  \"azan" + std::to_string(i) + "On\": " + (azanEnabled[i] ? "true" : "false") + ",\n";
         j += "  \"azan" + std::to_string(i) + "File\": " + JStr(azanFile[i]) + ",\n";
     }
@@ -304,7 +304,7 @@ bool Settings::FromJson(const std::wstring& text) {
     method = num(L"method", method);
     asrJuristic = num(L"asrJuristic", asrJuristic);
     hijriAdjust = num(L"hijriAdjust", hijriAdjust);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         wchar_t k1[32], k2[32];
         swprintf(k1, 32, L"azan%dOn", i);
         swprintf(k2, 32, L"azan%dFile", i);

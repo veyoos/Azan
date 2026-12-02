@@ -56,7 +56,7 @@ version 0.31 (by Joost Verburg)
 * New script code
 * Immproved folder detection
 
-portions Copyright ï¿½ 1999-2001 Miguel Garrido (mgarrido01@hotmail.com)
+portions Copyright © 1999-2001 Miguel Garrido (mgarrido01@hotmail.com)
 
 */
 

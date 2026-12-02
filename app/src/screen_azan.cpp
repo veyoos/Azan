@@ -83,7 +83,7 @@ void DrawSlotCard(gd::Graphics& g, const gd::RectF& r, int slot) {
 
     float ico = a.S(26);
     gd::RectF ic(r.X + a.S(14), r.Y + a.S(14), ico, ico);
-    ui::Icon(g, ic, slot == 0 ? ui::IcoMoon : (slot == 3 ? ui::IcoStar : ui::IcoSun),
+    ui::Icon(g, ic, slot == 0 ? ui::IcoMoon : (slot == 2 ? ui::IcoStar : ui::IcoSun),
              on ? Th().accentDark : Th().textSoft, 2.0f);
     gd::Color titleColor = Th().text;
     if (active) titleColor = Th().darkMode ? gd::Color(245, 236, 250, 246) : Th().accentDark;
@@ -122,7 +122,7 @@ void DrawMuezzinList(gd::Graphics& g, const gd::RectF& r) {
     float w = r.Width - a.S(36);
     float y = r.Y + a.S(14);
     DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), L"اذان‌گو", L"صدای پخش این نوبت",
-                     ui::IcoSpeaker);
+                     100 + ui::IlluPray);
     y += a.S(52);
     int current = FindMuezzinIndex(Cfg().azanFile[slot]);
     int rows = kMuezzinCount + 1;
@@ -164,7 +164,7 @@ void DrawEditorSettings(gd::Graphics& g, const gd::RectF& r) {
     float y = r.Y + a.S(14);
 
     DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), SlotName(slot), L"پخش خودکار این نوبت",
-                     ui::IcoBell);
+                     100 + ui::IlluPray);
     y += a.S(54);
 
     if (ui::Toggle(g, gd::RectF(x, y, w, a.S(34)), Cfg().azanEnabled[slot],
@@ -234,7 +234,7 @@ void DrawSchedule(gd::Graphics& g, const gd::RectF& r) {
     float x = r.X + a.S(16);
     float w = r.Width - a.S(32);
     DrawSectionTitle(g, gd::RectF(x, r.Y + a.S(12), w, a.S(38)), L"زمان‌بندی امروز",
-                     CurrentLocation().name, ui::IcoBell);
+                     CurrentLocation().name, 100 + ui::IlluPray);
     PrayerTimes t = TodayTimes();
     int now = NowMinutes();
     float y = r.Y + a.S(58);
@@ -289,10 +289,10 @@ void DrawAzanPage(gd::Graphics& g, const gd::RectF& body) {
     ui::Card(g, left, a.S(24));
     DrawSectionTitle(g, gd::RectF(left.X + a.S(16), left.Y + a.S(12), left.Width - a.S(32),
                                   a.S(38)),
-                     L"نوبت‌های اذان", L"کدام اذان پخش شود؟", ui::IcoBell);
+                     L"نوبت‌های اذان", L"کدام اذان پخش شود؟", 100 + ui::IlluPray);
     float y = left.Y + a.S(58);
-    float h = (left.Height - a.S(72)) / 4.0f;
-    for (int s = 0; s < 4; s++) {
+    float h = (left.Height - a.S(72)) / 3.0f;      // three azan slots (no asr)
+    for (int s = 0; s < 3; s++) {
         DrawSlotCard(g, gd::RectF(left.X + a.S(12), y, left.Width - a.S(24), h - a.S(10)), s);
         y += h;
     }

@@ -327,6 +327,16 @@ def render(frame, out_path, scale=SS):
                                     [[(p[0] - x0, p[1] - y0) for p in sub] for sub in subs],
                                     col(pen['c']), pen['w'], pen.get('cap') == 2)
                 add_masked(base, shape, x0 * SS, y0 * SS, clip)
+        elif t == 'image':
+            # DrawImage from the embedded icons8 icon sheet (768x128, six tiles)
+            sheet = Image.open('app/res/icons/icons8-3d.png').convert('RGBA')
+            sx, sy, sw, sh = c['src']
+            tile = sheet.crop((int(sx), int(sy), int(sx + sw), int(sy + sh)))
+            x, y, w, h = c['r']
+            if w < 1 or h < 1:
+                continue
+            tile = tile.resize((max(1, int(w * SS)), max(1, int(h * SS))), Image.LANCZOS)
+            add_masked(base, tile, int(x * SS), int(y * SS), clip)
         elif t == 'region':
             reg = c['reg']
             b = c['c']

@@ -57,7 +57,9 @@ build_app() {
     fi
 
     echo "==> compiling resources"
-    "$ZIG" rc /c 65001 app/res/app.rc "$OBJ/app.res"   # /c: the .rc is UTF-8 without a BOM
+    # the .rc is UTF-8 without a BOM (/c forces that code page); run it from the
+    # resource folder so the image paths stay short
+    ( cd app/res && "$ZIG" rc /c 65001 app.rc "../../$OBJ/app.res" )
 
     echo "==> compiling sources"
     SRC="app/src/util.cpp app/src/dates.cpp app/src/prayer.cpp app/src/occasions.cpp
@@ -91,7 +93,7 @@ build_app() {
     cp installer/license-fa.txt "$APP/" 2>/dev/null || true
     cp "installer/راهنما.txt" "$APP/" 2>/dev/null || true
     cp LICENSE-THIRD-PARTY.txt "$APP/" 2>/dev/null || true
-    printf 'AzanYar 1.0.4\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
+    printf 'AzanYar 1.0.5\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
 }
 
 build_installer() {
@@ -107,7 +109,7 @@ build_installer() {
 
 build_preview() {
     echo "==> building the preview harness (Linux, GDI+ recorder)"
-    g++ -std=c++17 -O1 -I DevTools/preview/shim -I app/src \
+    g++ -std=c++17 -O1 -DAZAN_PREVIEW -I DevTools/preview/shim -I app/src \
         -o build/preview_dev DevTools/preview/main.cpp DevTools/preview/stubs.cpp \
         app/src/util.cpp app/src/dates.cpp app/src/prayer.cpp app/src/occasions.cpp \
         app/src/textshaper.cpp app/src/theme.cpp app/src/ui.cpp app/src/contacts.cpp \
@@ -141,6 +143,15 @@ build_tests() {
         app/src/util.cpp app/src/dates.cpp app/src/prayer.cpp app/src/occasions.cpp \
         app/src/textshaper.cpp
     ./build/logic_test
+    # every visible character must exist in the bundled font
+    PY_TXT=$(command -v python3)
+    if "$PY_TXT" -c 'import fontTools' 2>/dev/null; then
+        "$PY_TXT" tools/check_text.py
+    elif [ -x /tmp/venv/bin/python ] && /tmp/venv/bin/python -c 'import fontTools' 2>/dev/null; then
+        /tmp/venv/bin/python tools/check_text.py
+    else
+        echo "    (fontTools not installed - skipping the text check)"
+    fi
 }
 
 case "$TARGET" in

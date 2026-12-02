@@ -7,11 +7,7 @@ NLF v6
 -
 -
 # Codepage - dash (-) means ASCII code page
-# 1200 (UTF-16): this is a Unicode installer, and NSIS *requires* codepage 1200
-# for Unicode language files.  The shipped Farsi.nlf said 1256, which cannot even
-# represent Persian U+06CC/U+06A9 - every ی/ک became U+FFFD, i.e. the garbled
-# menu and dialog text.
-1200
+1256
 # RTL - anything else than RTL means LTR
 RTL
 # Translation By FzerorubigD - FzerorubigD@gmail.com - Thanx to all people help me in forum.persiantools.com, Elnaz Sarbar <elnaz@farsiweb.info>

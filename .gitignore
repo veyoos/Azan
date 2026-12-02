@@ -12,3 +12,6 @@
 # python
 __pycache__/
 *.pyc
+
+# downloaded icon search results (only the composed sheet in app/res/icons is used)
+/image-search/

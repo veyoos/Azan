@@ -30,7 +30,7 @@ void DrawLocationCard(gd::Graphics& g, const gd::RectF& r) {
     float w = r.Width - a.S(36);
     float y = r.Y + a.S(14);
     DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), L"شهر و موقعیت", L"مبنای محاسبه اوقات شرعی",
-                     ui::IcoLocation);
+                     100 + ui::IlluHome);
     y += a.S(52);
     gd::RectF cityRow(x, y, w - a.S(46), a.S(40));
     ui::Field(g, cityRow, loc.name, a.S(15), false);
@@ -70,33 +70,22 @@ void DrawLocationCard(gd::Graphics& g, const gd::RectF& r) {
                  gd::RectF(x, y, w, a.S(18)), a.S(11), Th().textSoft, ui::AlignRight);
         y += a.S(26);
     }
-    {
-        bool hanafi = (Cfg().asrJuristic == 1);
-        if (ui::Toggle(g, gd::RectF(x, y, w, a.S(32)), hanafi, L"مذهب حنفی (سایه دو برابر)",
-                       a.S(13))) {
-            Cfg().asrJuristic = hanafi ? 1 : 0;
-            SaveSettings();
-            a.needRepaint = true;
-        }
-    }
-    y += a.S(42);
+    // The Hanafi asr option and the method picker were removed at the user's
+    // request: the app always uses the single reference method, so the panel only
+    // states what is being used.
+    y += a.S(6);
     ui::Divider(g, x, x + w, y);
-    y += a.S(12);
-    ui::Text(g, L"روش محاسبه اوقات شرعی", gd::RectF(x, y, w, a.S(20)), a.S(12), Th().textSoft,
-             ui::AlignRight);
-    y += a.S(24);
-    float avail = r.Y + r.Height - a.S(8) - y;
-    float rowH = std::min(a.S(40), avail / kMethodCount);
-    for (int i = 0; i < kMethodCount; i++) {
-        gd::RectF row(x, y + i * rowH, w, rowH - a.S(2));
-        bool showNote = rowH >= a.S(34);
-        if (ui::RadioRow(g, row, Cfg().method == i, kMethods[i].name,
-                         showNote ? kMethods[i].note : L"", a.S(11))) {
-            Cfg().method = i;
-            SaveSettings();
-            a.needRepaint = true;
-        }
-    }
+    y += a.S(10);
+    ui::Text(g, L"روش محاسبه", gd::RectF(x, y, w, a.S(18)), a.S(12), Th().textSoft, ui::AlignRight);
+    y += a.S(20);
+    ui::Text(g, kMethods[0].name, gd::RectF(x, y, w, a.S(20)), a.S(13), Th().text, ui::AlignRight);
+    y += a.S(22);
+    ui::Paragraph(g, kMethods[0].note, gd::RectF(x + a.S(6), y, w - a.S(12), a.S(52)), a.S(11),
+                  Th().textSoft, ui::AlignRight);
+    y += a.S(56);
+    ui::Paragraph(g, L"اوقات امروز و روزهای آینده آفلاین محاسبه می‌شود.",
+                  gd::RectF(x + a.S(6), y, w - a.S(12), a.S(34)), a.S(11), Th().textSoft,
+                  ui::AlignRight);
 }
 
 void DrawCityPanel(gd::Graphics& g, const gd::RectF& r, float scroll) {
@@ -228,20 +217,20 @@ void DrawGuideCard(gd::Graphics& g, const gd::RectF& r) {
     float x = r.X + a.S(18);
     float w = r.Width - a.S(36);
     float y = r.Y + a.S(14);
-    DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), L"راهنمای سریع", L"چهار نکتهٔ کوتاه",
-                     ui::IcoInfo);
+    DrawSectionTitle(g, gd::RectF(x, y, w, a.S(40)), L"راهنمای سریع", L"چهار نکته کوتاه",
+                     100 + ui::IlluQuran);
     y += a.S(52);
 
     struct Tip { const wchar_t* t; int icon; };
     static const Tip tips[] = {
         {L"برای دیدن تاریخ میلادی و قمری هر روز، روی آن در تقویم کلیک کنید.", ui::IcoCalendar},
-        {L"برای اذان خودکار، در صفحهٔ «پخش اذان» نوبت دلخواه را روشن کنید.", ui::IcoBell},
+        {L"برای اذان خودکار، در صفحه «پخش اذان» نوبت دلخواه را روشن کنید.", ui::IcoBell},
         {L"صدای اذان دلخواه (MP3 یا WAV) را از همان صفحه اضافه کنید.", ui::IcoSpeaker},
-        {L"مخاطبان و تنظیمات در پوشهٔ دادهٔ برنامه ذخیره می‌شوند؛ همه آفلاین است.",
+        {L"مخاطبان و تنظیمات در پوشه داده برنامه ذخیره می‌شوند؛ همه آفلاین است.",
          ui::IcoContacts},
     };
     float rowH = std::min(a.S(52), (r.Height - a.S(150)) / 4.0f);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         gd::RectF row(x, y + i * rowH, w, rowH - a.S(4));
         ui::InsetPanel(g, row, a.S(14));
         gd::RectF ib(row.X + row.Width - a.S(34), row.Y + (row.Height - a.S(24)) / 2, a.S(24),

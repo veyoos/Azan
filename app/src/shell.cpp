@@ -5,13 +5,15 @@ namespace {
 
 struct NavItem { const wchar_t* label; int icon; int page; };
 
+// RTL navigation: the labels read right-to-left and each item carries one of the
+// icons8 3D sugary illustrations.
 const NavItem kNav[] = {
-    {L"خانه", ui::IcoAzan, PageHome},
-    {L"تقویم", ui::IcoCalendar, PageCalendar},
-    {L"دفترچه تلفن", ui::IcoContacts, PageContacts},
-    {L"پخش اذان", ui::IcoSpeaker, PageAzan},
-    {L"تنظیمات", ui::IcoSettings, PageSettings},
-    {L"درباره", ui::IcoInfo, PageAbout},
+    {L"خانه", ui::IlluHome, PageHome},
+    {L"تقویم", ui::IlluCalendar, PageCalendar},
+    {L"دفترچه تلفن", ui::IlluContacts, PageContacts},
+    {L"پخش اذان", ui::IlluMosque, PageAzan},
+    {L"تنظیمات", ui::IlluSettings, PageSettings},
+    {L"درباره", ui::IlluQuran, PageAbout},
 };
 const int kNavCount = 6;
 
@@ -38,20 +40,33 @@ gd::Color HolidayColor() { return Th().holiday; }
 
 void DrawSectionTitle(gd::Graphics& g, const gd::RectF& r, const std::wstring& title,
                       const std::wstring& subtitle, int icon) {
+    // Right-to-left card header: the icon badge sits on the right edge and the
+    // title/subtitle block takes everything to its left.  The two text rows are
+    // placed from an explicitly computed baseline so the title and the subtitle
+    // can never overlap, whatever their size (this is what used to look untidy).
     float s = r.Height * 0.62f;
-    gd::RectF ic(r.X + 6, r.Y + (r.Height - s) / 2, s, s);
-    gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.35f);
-    ui::ConvexButton(g, ic, s * 0.32f, false, &tint);
-    ui::Icon(g, gd::RectF(ic.X + s * 0.22f, ic.Y + s * 0.22f, s * 0.56f, s * 0.56f), icon,
-             Th().accentDark, 2.2f);
-    gd::RectF tb(ic.X + s + 12, r.Y, r.Width - s - 18, r.Height);
+    gd::RectF ic(r.X + r.Width - s - 6, r.Y + (r.Height - s) / 2, s, s);
+    if (icon >= 100) {
+        // illustrative (3D) icon, no neumorphic badge behind it
+        ui::IlluIcon(g, ic, icon - 100);
+    } else {
+        gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.35f);
+        ui::ConvexButton(g, ic, s * 0.32f, false, &tint);
+        ui::Icon(g, gd::RectF(ic.X + s * 0.22f, ic.Y + s * 0.22f, s * 0.56f, s * 0.56f), icon,
+                 Th().accentDark, 2.2f);
+    }
+    float textW = ic.X - r.X - 10;
+    if (textW < 20) textW = 20;
+    gd::RectF tb(r.X, r.Y, textW, r.Height);
     if (subtitle.empty()) {
         ui::Text(g, title, tb, r.Height * 0.44f, Th().text, ui::AlignRight);
     } else {
-        ui::Text(g, title, gd::RectF(tb.X, r.Y + 2, tb.Width, r.Height * 0.55f), r.Height * 0.44f,
-                 Th().text, ui::AlignRight);
-        ui::Text(g, subtitle, gd::RectF(tb.X, r.Y + r.Height * 0.55f, tb.Width, r.Height * 0.42f),
-                 r.Height * 0.26f, Th().textSoft, ui::AlignRight);
+        float titleH = r.Height * 0.56f;
+        ui::Text(g, title, gd::RectF(tb.X, r.Y + r.Height * 0.02f, tb.Width, titleH),
+                 r.Height * 0.40f, Th().text, ui::AlignRight);
+        ui::Text(g, subtitle, gd::RectF(tb.X, r.Y + r.Height * 0.02f + titleH,
+                                        tb.Width, r.Height * 0.40f),
+                 r.Height * 0.24f, Th().textSoft, ui::AlignRight);
     }
 }
 
@@ -68,8 +83,7 @@ std::wstring SlotName(int slot) {
     switch (slot) {
         case 0: return L"اذان صبح";
         case 1: return L"اذان ظهر";
-        case 2: return L"اذان عصر";
-        case 3: return L"اذان مغرب";
+        case 2: return L"اذان مغرب";
     }
     return L"";
 }
@@ -78,8 +92,7 @@ int SlotPrayerIndex(int slot) {
     switch (slot) {
         case 0: return P_FAJR;
         case 1: return P_DHUHR;
-        case 2: return P_ASR;
-        case 3: return P_MAGHRIB;
+        case 2: return P_MAGHRIB;
     }
     return P_FAJR;
 }
@@ -98,9 +111,8 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     float btn = a.S(34);
     float y = bar.Y + (bar.Height - btn) / 2;
 
-    // Window buttons on the right edge, in the order Windows users expect
-    // (menu, minimise, close from right to left), with the app badge and name
-    // reading from the right side inwards.
+    // Window buttons on the right edge (the native caption buttons are gone, see
+    // WS_POPUP + WS_THICKFRAME in main.cpp).
     gd::RectF closeR(client.X + client.Width - a.S(10) - btn, y, btn, btn);
     if (ui::Button(g, closeR, L"", 14, false, true, ui::IcoClose)) {
         PostMessageW(a.hwnd, WM_CLOSE, 0, 0);
@@ -129,14 +141,12 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
         SetTheme(Cfg().theme);
         SaveSettings();
     }
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    std::wstring clock = util::FaDigits(util::Pad2(st.wHour) + L":" + util::Pad2(st.wMinute));
-    gd::RectF clockR(themeR.X + btn + a.S(14), bar.Y, a.S(90), bar.Height);
-    ui::Text(g, clock, clockR, a.S(16), Th().textSoft, ui::AlignCenter);
     JDate today = cal::Today();
-    gd::RectF dateR(clockR.X + clockR.Width + a.S(8), bar.Y, a.S(205), bar.Height);
-    ui::Text(g, cal::JalaliDateText(today), dateR, a.S(14), Th().textSoft, ui::AlignCenter);
+    // only the date stays in the bar: the clock card on the home page and the
+    // prayer countdown already show the time, and a second clock used to collide
+    // with the (long) window title.
+    gd::RectF dateR(themeR.X + btn + a.S(14), bar.Y, a.S(215), bar.Height);
+    ui::Text(g, cal::JalaliDateText(today), dateR, a.S(14), Th().textSoft, ui::AlignLeft);
 }
 
 void DrawSidebar(gd::Graphics& g, const gd::RectF& client) {
@@ -155,13 +165,27 @@ void DrawSidebar(gd::Graphics& g, const gd::RectF& client) {
         gd::Color tint = selected ? ui::Blend(Th().surface, Th().accentSoft, 0.42f) : Th().surface;
         if (hover && !selected) tint = ui::Blend(Th().surface, Th().light, 0.35f);
         ui::ConvexButton(g, r, a.S(16), selected, &tint);
-        float ico = a.S(22);
+        float ico = a.S(34);
         // icon on the right, label reading leftwards from it (RTL navigation)
-        gd::RectF ic(r.X + r.Width - a.S(14) - ico, r.Y + (r.Height - ico) / 2, ico, ico);
-        ui::Icon(g, ic, kNav[i].icon, selected ? Th().accentDark : Th().textSoft, 2.0f);
-        ui::Text(g, kNav[i].label, gd::RectF(r.X + a.S(10), r.Y, r.Width - ico - a.S(34), r.Height),
+        gd::RectF ic(r.X + r.Width - a.S(12) - ico, r.Y + (r.Height - ico) / 2, ico, ico);
+        if (kNav[i].icon < ui::IlluCount) {
+            ui::IlluIcon(g, ic, kNav[i].icon);
+        } else {
+            ui::Icon(g, gd::RectF(ic.X + a.S(6), ic.Y + a.S(6), ico - a.S(12), ico - a.S(12)),
+                     kNav[i].icon, selected ? Th().accentDark : Th().textSoft, 2.0f);
+        }
+        ui::Text(g, kNav[i].label, gd::RectF(r.X + a.S(10), r.Y, r.Width - ico - a.S(26), r.Height),
                  a.S(16), selected ? Th().accentDark : Th().text, ui::AlignRight);
-        if (ui::Clicked(r)) { a.page = kNav[i].page; a.needRepaint = true; }
+        if (ui::Clicked(r)) {
+            a.page = kNav[i].page;
+            // opening the calendar always lands on today, as the user expects
+            if (a.page == PageCalendar) {
+                a.calView = cal::Today();
+                a.selected = cal::Today();
+                a.calendarDetails = true;
+            }
+            a.needRepaint = true;
+        }
         y += itemH + a.S(8);
     }
 

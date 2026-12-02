@@ -103,17 +103,23 @@ int FindCityIndex(const wchar_t* name) {
 }
 const int kDefaultCity = FindCityIndex(L"سیرجان");
 
-// روش‌های محاسبه اوقات شرعی
+// ---------------------------------------------------------------------------
+//  Calculation method
+//
+//  The app ships with one method only - the one the Iranian prayer-time sites
+//  (and the Institute of Geophysics of the University of Tehran, which those
+//  sites follow) use:
+//      fajr 17.7 deg, isha 14 deg, maghrib/sunset 4.5 deg below the horizon,
+//      asr at the 1x shadow, noon = true solar noon, and NO precaution minutes.
+//  Verified against bahesab.ir/time/sirjan: fajr 05:02-05:03, sunrise 06:25,
+//  noon 11:37, asr 14:29, sunset 16:48, maghrib 17:07, isha 17:53.
+//  The user asked for the choice of methods to be removed, so the table has a
+//  single row and the settings screen only shows it as information.
+// ---------------------------------------------------------------------------
 const CalcMethod kMethods[] = {
-    {L"مؤسسه ژئوفیزیک دانشگاه تهران", L"فجر ۱۷.۷° • عشا ۱۴° • مغرب ۴.۵° بعد از غروب", 17.7, 14.0, 4.5, false},
-    {L"دفتر آیت‌الله العظمی خامنه‌ای", L"فجر ۱۶° • عشا ۱۴° • مغرب ۴° بعد از غروب", 16.0, 14.0, 4.0, false},
-    {L"دفتر آیت‌الله العظمی سیستانی", L"فجر ۱۶° • عشا ۱۴°", 16.0, 14.0, 0.0, false},
-    {L"دانشگاه علوم اسلامی قم", L"فجر ۱۶° • عشا ۱۴°", 16.0, 14.0, 0.0, false},
-    {L"اتحادیه جهانی مسلمانان (MWL)", L"فجر ۱۸° • عشا ۱۷°", 18.0, 17.0, 0.0, false},
-    {L"سازمان زمین‌شناسی آمریکا (ISNA)", L"فجر ۱۵° • عشا ۱۵°", 15.0, 15.0, 0.0, false},
-    {L"دانشگاه ام‌القری - مکه", L"فجر ۱۸.۵° • عشا ۹۰ دقیقه بعد از مغرب", 18.5, -90.0, 0.0, false},
-    {L"الهیات مصر", L"فجر ۱۹.۵° • عشا ۱۷.۵°", 19.5, 17.5, 0.0, false},
-    {L"دانشگاه کراچی - پاکستان", L"فجر ۱۸° • عشا ۱۸°", 18.0, 18.0, 0.0, false},
+    {L"مؤسسه ژئوفیزیک دانشگاه تهران",
+     L"فجر ۱۷/۷ درجه، عشا ۱۴ درجه، مغرب ۴/۵ درجه، عصر با سایه یک‌برابر",
+     17.7, 14.0, 4.5, true},
 };
 const int kMethodCount = (int)(sizeof(kMethods) / sizeof(kMethods[0]));
 
@@ -207,69 +213,100 @@ std::wstring PrayerName(int idx) {
     return L"";
 }
 
-PrayerTimes ComputePrayerTimes(const JDate& j, const GeoLocation& loc, int methodIdx, int asrJuristic) {
-    PrayerTimes out;
-    if (methodIdx < 0 || methodIdx >= kMethodCount) methodIdx = 0;
-    const CalcMethod& M = kMethods[methodIdx];
+namespace {
 
-    GDate g = JdnToGregorian(JalaliToJdn(j));
-    SunData sun = SunPosition(g);
+struct SunNow { double decl; double eqtMin; };
+
+// Sun declination (deg) and equation of time (minutes) at a Julian Day that
+// already contains the time of day.
+SunNow SunAt(double jd) {
+    double t = (jd - 2451545.0) / 36525.0;
+    double L0 = Rev(280.46646 + t * (36000.76983 + 0.0003032 * t));
+    double M = Rev(357.52911 + t * (35999.05029 - 0.0001537 * t));
+    double e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+    double Mr = Deg2Rad(M);
+    double C = sin(Mr) * (1.914602 - t * (0.004817 + 0.000014 * t)) +
+               sin(2 * Mr) * (0.019993 - 0.000101 * t) + sin(3 * Mr) * 0.000289;
+    double omega = 125.04 - 1934.136 * t;
+    double lambda = L0 + C - 0.00569 - 0.00478 * sin(Deg2Rad(omega));
+    double eps0 = 23.0 + (26.0 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60.0) / 60.0;
+    double eps = eps0 + 0.00256 * cos(Deg2Rad(omega));
+    SunNow s;
+    s.decl = Rad2Deg(asin(sin(Deg2Rad(eps)) * sin(Deg2Rad(lambda))));
+    double y2 = pow(tan(Deg2Rad(eps / 2.0)), 2);
+    double L0r = Deg2Rad(L0);
+    s.eqtMin = 4.0 * Rad2Deg(y2 * sin(2 * L0r) - 2 * e * sin(Mr) +
+                             4 * e * y2 * sin(Mr) * cos(2 * L0r) -
+                             0.5 * y2 * y2 * sin(4 * L0r) - 1.25 * e * e * sin(2 * Mr));
+    return s;
+}
+
+// Local clock hour of an event at `altitude` degrees.  Declination and the
+// equation of time are re-evaluated at the event time itself (two iterations are
+// already within a second; four are exact to the rounding), which is what makes
+// the output agree with bahesab.ir to the minute.
+double EventHour(const GDate& g, const GeoLocation& loc, double altitude, bool morning) {
     double tz = loc.tzOffsetMin / 60.0;
-    double lonHour = loc.lon / 15.0;
+    double jdn = (double)GregorianToJdn(g);
+    double hour = morning ? 5.0 : 17.0;
+    for (int iter = 0; iter < 4; iter++) {
+        SunNow s = SunAt(jdn + (hour - tz) / 24.0);
+        double noon = 12.0 - loc.lon / 15.0 - s.eqtMin / 60.0 + tz;
+        double h = HourAngleHours(loc.lat, s.decl, altitude);
+        if (h != h) return std::nan("");
+        hour = morning ? noon - h : noon + h;
+    }
+    return hour;
+}
 
-    // local clock time of solar noon (hours)
-    double noon = 12.0 - lonHour - sun.eqTimeMin / 60.0 + tz;
-    noon = RevH(noon);
-    if (noon < 0) noon += 24;
+// True solar noon (local clock hour).
+double SolarNoon(const GDate& g, const GeoLocation& loc) {
+    double tz = loc.tzOffsetMin / 60.0;
+    double jdn = (double)GregorianToJdn(g);
+    SunNow s = SunAt(jdn + 0.5);
+    return 12.0 - loc.lon / 15.0 - s.eqtMin / 60.0 + tz;
+}
 
-    auto localHours = [&](double hourAngle, int sign) {
-        double v = noon + sign * hourAngle;
-        return RevH(v);
-    };
-    auto toMin = [](double h) { return (int)lround(h * 60.0); };
+int ToMinutes(double hours) {
+    if (hours != hours) return 0;
+    long m = lround(hours * 60.0);
+    return (int)((m % 1440 + 1440) % 1440);
+}
 
-    double hSun = HourAngleHours(loc.lat, sun.decl, -0.833);
-    double hFajr = HourAngleHours(loc.lat, sun.decl, -M.fajrAngle);
-    double hIsha = (M.ishaAngle > 0) ? HourAngleHours(loc.lat, sun.decl, -M.ishaAngle) : std::nan("");
+} // namespace
+
+PrayerTimes ComputePrayerTimes(const JDate& j, const GeoLocation& loc, int methodIdx, int asrJuristic) {
+    (void)methodIdx;   // a single method ships with the app
+    PrayerTimes out;
+    const CalcMethod& M = kMethods[0];
+    GDate g = JdnToGregorian(JalaliToJdn(j));
     double shadow = (asrJuristic == 1) ? 2.0 : 1.0;
-    double asrAlt = Rad2Deg(atan(1.0 / (shadow + tan(Deg2Rad(fabs(loc.lat - sun.decl))))));
-    double hAsr = HourAngleHours(loc.lat, sun.decl, asrAlt);
 
-    out.highLatitude = (hSun != hSun) || (hFajr != hFajr);
+    double noon = SolarNoon(g, loc);
+    SunNow noonSun = SunAt((double)GregorianToJdn(g) + 0.5);
+    double asrAlt = Rad2Deg(atan(1.0 / (shadow + tan(Deg2Rad(fabs(loc.lat - noonSun.decl))))));
 
-    out.minutes[P_DHUHR] = toMin(noon) + 2;                 // precaution minutes
-    if (hSun == hSun) {
-        out.minutes[P_SUNRISE] = toMin(localHours(hSun, -1)) - 2;
-        out.minutes[P_SUNSET] = toMin(localHours(hSun, +1)) + 2;
-    }
-    if (hAsr == hAsr) out.minutes[P_ASR] = toMin(localHours(hAsr, +1)) + 2;
-    if (hFajr == hFajr) out.minutes[P_FAJR] = toMin(localHours(hFajr, -1)) - 2;
-    if (hIsha == hIsha) out.minutes[P_ISHA] = toMin(localHours(hIsha, +1)) + 2;
+    double hFajr = EventHour(g, loc, -M.fajrAngle, true);
+    double hSunrise = EventHour(g, loc, -0.833, true);
+    double hAsr = EventHour(g, loc, asrAlt, false);
+    double hSunset = EventHour(g, loc, -0.833, false);
+    double hMaghrib = EventHour(g, loc, -M.maghribAngle, false);
+    double hIsha = M.ishaAngle > 0 ? EventHour(g, loc, -M.ishaAngle, false) : std::nan("");
 
-    if (M.maghribIsAngle) {
-        double hMag = HourAngleHours(loc.lat, sun.decl, -M.maghribAngle);
-        if (hMag == hMag) out.minutes[P_MAGHRIB] = toMin(localHours(hMag, +1)) + 2;
-    } else {
-        out.minutes[P_MAGHRIB] = out.minutes[P_SUNSET] + (int)lround(M.maghribAngle);
-    }
-    if (M.ishaAngle <= 0) out.minutes[P_ISHA] = out.minutes[P_MAGHRIB] + (int)lround(-M.ishaAngle);
+    out.valid = (hFajr == hFajr) && (hSunrise == hSunrise) && (hSunset == hSunset);
 
-    int sunset = out.minutes[P_SUNSET];
-    int fajr = out.minutes[P_FAJR];
-    int midnight = sunset + ((1440 + fajr - sunset) / 2);
-    out.minutes[P_MIDNIGHT] = midnight % 1440;
+    out.minutes[P_FAJR] = ToMinutes(hFajr == hFajr ? hFajr : noon - 1.5);
+    out.minutes[P_SUNRISE] = ToMinutes(hSunrise == hSunrise ? hSunrise : noon - 0.5);
+    out.minutes[P_DHUHR] = ToMinutes(noon);
+    out.minutes[P_ASR] = ToMinutes(hAsr == hAsr ? hAsr : noon + 3.0);
+    out.minutes[P_SUNSET] = ToMinutes(hSunset == hSunset ? hSunset : noon + 5.5);
+    out.minutes[P_MAGHRIB] = ToMinutes(hMaghrib == hMaghrib ? hMaghrib
+                                                            : out.minutes[P_SUNSET] + M.maghribAngle);
+    out.minutes[P_ISHA] = ToMinutes(hIsha == hIsha ? hIsha : out.minutes[P_MAGHRIB] + 14.0 / 15.0);
 
-    out.valid = (hSun == hSun) && (hFajr == hFajr);
-    // sanity fall-backs for extreme latitudes keep the UI meaningful
-    if (!out.valid) {
-        out.minutes[P_FAJR] = 300;
-        out.minutes[P_DHUHR] = 720;
-        out.minutes[P_ASR] = 900;
-        out.minutes[P_SUNSET] = 1080;
-        out.minutes[P_MAGHRIB] = 1090;
-        out.minutes[P_ISHA] = 1200;
-        out.minutes[P_MIDNIGHT] = 0;
-    }
+    // shari midnight: the middle of the night between sunset and dawn
+    int sunset = out.minutes[P_SUNSET], fajr = out.minutes[P_FAJR];
+    out.minutes[P_MIDNIGHT] = (sunset + (1440 + fajr - sunset) / 2) % 1440;
     return out;
 }
 
