@@ -297,14 +297,23 @@ void DrawDetail(gd::Graphics& g, const gd::RectF& r) {
     // comfortable margin so nothing can touch the panel edge
     auto infoRow = [&](const std::wstring& label, const std::wstring& value) {
         if (value.empty()) return;
-        gd::RectF row(x, y, w, a.S(38));
+        // a long value (an address, an organisational unit) wraps onto a second
+        // line inside the same panel instead of running out of the row
+        float valueW = w - a.S(126);
+        std::vector<std::wstring> lines = ui::Wrap(g, value, valueW, a.S(13));
+        size_t shown = std::min<size_t>(lines.size(), 2);
+        float rowH = shown > 1 ? a.S(52) : a.S(38);
+        gd::RectF row(x, y, w, rowH);
         ui::InsetPanel(g, row, a.S(12));
         ui::Text(g, label, gd::RectF(row.X + a.S(12), row.Y, a.S(96), row.Height), a.S(11),
                  Th().textSoft, ui::AlignRight);
-        ui::Text(g, value,
-                 gd::RectF(row.X + a.S(114), row.Y, row.Width - a.S(126), row.Height), a.S(13),
-                 Th().text, ui::AlignLeft);
-        y += a.S(44);
+        float ly = row.Y + (row.Height - shown * a.S(16)) / 2;
+        for (size_t i = 0; i < shown; i++) {
+            ui::Text(g, lines[i], gd::RectF(row.X + a.S(114), ly, valueW, a.S(16)), a.S(13),
+                     Th().text, ui::AlignLeft);
+            ly += a.S(16);
+        }
+        y += rowH + a.S(6);
     };
     infoRow(L"تلفن همراه", c.phone);
     infoRow(LandlineLabel(c.group), c.phone2);

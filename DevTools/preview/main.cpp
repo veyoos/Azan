@@ -44,6 +44,14 @@ int main(int argc, char** argv) {
     if (std::string(extra) == "dark-settings") a.page = PageSettings;
     if (std::string(extra) == "contact-edit") a.contactEditing = true;
     if (std::string(extra) == "menu") a.appMenuOpen = true;
+    if (std::string(extra) == "work-contact") {
+        // a «محل کار» contact: the detail view must say تلفن داخلی / واحد سازمانی
+        a.book.Add(Contact{L"معین فرزان", L"۰۹۱۳۲۴۲۲۲۱۸", L"۶۱۵۵", L"مدیریت حراست", L"",
+                           L"محل کار"});
+        a.contactGroup = L"محل کار";
+        a.contactSel = (int)a.book.All().size() - 1;
+        a.editing = a.book.All()[a.contactSel];
+    }
     if (std::string(extra) == "occ-raw") {
         // a day whose occasion titles carry parentheses (bidi mirroring check)
         a.calView = JDate{1405, 12, 1};
