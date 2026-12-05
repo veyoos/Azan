@@ -2,7 +2,7 @@
 
 **[⬇ دانلود AzanYar-Setup-1.0.7.exe (۱۹٫۳ مگابایت)](https://github.com/veyoos/Azan/raw/arena/b949fa4e-azan/dist/AzanYar-Setup-1.0.7.exe)**
 
-`SHA-256`: `3720eb6d3b5a2c189f1a9c3dd10ceed1e0969ffa4efdee0a1b3c6b7f6e505a9c`
+`SHA-256`: `fd32492736eaedd969a5618796b6293ba3b4d3dba76c9461d3884046889bf234`
 
 
 # اذان‌یار ۱٫۰٫۷
@@ -66,4 +66,4 @@
 ## نصب
 - نصب‌کننده تک‌فایلی: `AzanYar-Setup-1.0.7.exe` — نصب برای کاربر جاری، بدون نیاز به
   دسترسی مدیر، با میان‌بر میزکار و منوی شروع، و «اجرای خودکار با ویندوز» روشن.
-- SHA-256: `3720eb6d3b5a2c189f1a9c3dd10ceed1e0969ffa4efdee0a1b3c6b7f6e505a9c`
+- SHA-256: `fd32492736eaedd969a5618796b6293ba3b4d3dba76c9461d3884046889bf234`
