@@ -28,7 +28,8 @@ struct AppState {
     std::wstring contactQuery;
     std::wstring contactGroup;
     Contact editing;
-    bool  contactIsNew = false;
+    bool  contactIsNew = false;      // the editor is creating a new contact
+    bool  contactEditing = false;    // the editor is open for the selected contact
     bool  contactDirty = false;
 
     // azan / settings UI
@@ -46,6 +47,13 @@ struct AppState {
     ULONGLONG toastUntil = 0;
     bool  trayMinimized = false;
     bool  needRepaint = true;
+
+    // hamburger menu (drawn by the shell, right-aligned under its button)
+    bool  appMenuOpen = false;
+    bool  quitRequested = false;      // «خروج» of the menu asked for the app to end
+    gd::RectF menuAnchor{};
+    bool  DrawAppMenu(gd::Graphics& g, const gd::RectF& r);
+    void  CloseAppMenu() { appMenuOpen = false; needRepaint = true; }
 
     float S(float v) const { return v * scale; }
     void  Toast(const std::wstring& text, int ms = 2600);

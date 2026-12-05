@@ -167,17 +167,16 @@ bool Toggle(gd::Graphics& g, const gd::RectF& r, bool& value, const std::wstring
     return clicked;
 }
 
-void Paragraph(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
-               const gd::Color& color, Align align, float lineGap) {
+std::vector<std::wstring> Wrap(gd::Graphics& g, const std::wstring& text, float maxWidth,
+                               float px) {
     std::vector<std::wstring> lines;
     std::wstring cur;
     size_t i = 0;
-    float maxW = box.Width;
     while (i <= text.size()) {
         size_t sp = text.find(L' ', i);
         std::wstring word = text.substr(i, sp == std::wstring::npos ? std::wstring::npos : sp - i);
         std::wstring trial = cur.empty() ? word : cur + L" " + word;
-        if (!cur.empty() && Measure(g, trial, px).Width > maxW) {
+        if (!cur.empty() && Measure(g, trial, px).Width > maxWidth) {
             lines.push_back(cur);
             cur = word;
         } else {
@@ -187,6 +186,12 @@ void Paragraph(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, 
         i = sp + 1;
     }
     if (!cur.empty()) lines.push_back(cur);
+    return lines;
+}
+
+void Paragraph(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
+               const gd::Color& color, Align align, float lineGap) {
+    std::vector<std::wstring> lines = Wrap(g, text, box.Width, px);
     float lh = px * (1.0f + lineGap);
     float blockH = lines.size() * lh;
     float y = box.Y + std::max(0.0f, (box.Height - blockH) / 2.0f);
@@ -516,20 +521,20 @@ void Scrollbar(gd::Graphics& g, const gd::RectF& track, float contentHeight, flo
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-//  Illustrative icons - icons8 "3D sugary" set.
-//  Six 128x128 tiles in one 768x128 PNG, embedded as IDA_ICONS3D.  Windows
-//  decodes the PNG through a GDI+ stream; the offline preview build feeds the
-//  same pixels as a 32bpp bitmap, so both render identically.
+//  Illustrative icons - one sheet of 128x128 tiles (round 3 icons8 artwork plus
+//  the round 4 uploads), embedded as IDA_ICONS3D.  Windows decodes the PNG
+//  through a GDI+ stream; the offline preview build feeds the same pixels as a
+//  32bpp bitmap, so both render identically.
 // ---------------------------------------------------------------------------
 #ifdef AZAN_PREVIEW
-#include "../res/icons/icons8-3d.rgba.h"   // same pixels as the PNG resource
+#include "../res/icons/ui-icons.rgba.h"   // same pixels as the PNG resource
 #define PIXEL_FORMAT_ARGB 0x0026200A
 #else
 #define PIXEL_FORMAT_ARGB PixelFormat32bppARGB
 #endif
 
 namespace {
-enum { kIconTile = 128, kIconCount = 7 };
+enum { kIconTile = 128, kIconCount = IlluCount };
 
 #ifndef AZAN_PREVIEW
 
@@ -602,10 +607,14 @@ void IlluIcon(gd::Graphics& g, const gd::RectF& r, int which) {
         gd::Color(255, 236, 138, 172), gd::Color(255, 105, 190, 240),
         gd::Color(255, 200, 160, 120), gd::Color(255, 158, 162, 172),
         gd::Color(255, 226, 210, 176), gd::Color(255, 140, 96, 60),
-        gd::Color(255, 120, 190, 200)};
+        gd::Color(255, 120, 190, 200), gd::Color(255, 30, 120, 108),
+        gd::Color(255, 250, 208, 140), gd::Color(255, 248, 206, 120),
+        gd::Color(255, 226, 150, 130)};
     gd::SolidBrush b(tints[which]);
     g.FillEllipse(&b, gd::RectF(x + side * 0.1f, y + side * 0.1f, side * 0.8f, side * 0.8f));
 }
+
+void AppLogo(gd::Graphics& g, const gd::RectF& r) { IlluIcon(g, r, IlluLogo); }
 
 void BrandMark(gd::Graphics& g, const gd::RectF& r, float radius) {
     float s = std::min(r.Width, r.Height);

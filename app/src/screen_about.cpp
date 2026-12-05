@@ -28,39 +28,35 @@ void DrawAbout(gd::Graphics& g, const gd::RectF& body) {
     float w = left.Width - a.S(44);
     float y = left.Y + a.S(24);
 
-    float av = a.S(92);
+    // The uploaded logo artwork, exactly as supplied (no redrawing).
+    float av = a.S(96);
     gd::RectF avatar(left.X + left.Width / 2 - av / 2, y, av, av);
-    // the app's own logo, drawn with the toolkit primitives
-    ui::BrandMark(g, avatar, av * 0.28f);
-    y += av + a.S(12);
+    ui::AppLogo(g, avatar);
+    y += av + a.S(16);
 
-    ui::Text(g, APP_NAME_LAT, gd::RectF(x, y, w, a.S(26)), a.S(19), Th().text, ui::AlignCenter);
-    y += a.S(24);
-    ui::Text(g, L"همراه اوقات شرعی، تقویم و دفترچه تلفن", gd::RectF(x, y, w, a.S(22)), a.S(12),
-             Th().textSoft, ui::AlignCenter);
-    ui::Text(g, L"کاملاً آفلاین", gd::RectF(x, y + a.S(18), w, a.S(22)), a.S(12), Th().textSoft,
-             ui::AlignCenter);
-    y += a.S(46);
+    ui::Text(g, APP_NAME, gd::RectF(x, y, w, a.S(28)), a.S(20), Th().text, ui::AlignCenter);
+    y += a.S(32);
 
-    gd::RectF author(x, y, w, a.S(92));
+    // author: the Persian name, a real gap, then the Latin spelling - they used
+    // to be drawn on top of each other
+    gd::RectF author(x, y, w, a.S(74));
     gd::Color atint = ui::Blend(Th().surface, Th().accentSoft, 0.40f);
-    ui::ConvexButton(g, author, a.S(22), false, &atint);
-    ui::Text(g, L"سازنده برنامه", gd::RectF(author.X, author.Y + a.S(12), author.Width, a.S(18)),
+    ui::ConvexButton(g, author, a.S(20), false, &atint);
+    ui::Text(g, APP_AUTHOR, gd::RectF(author.X, author.Y + a.S(10), author.Width, a.S(28)),
+             a.S(19), Th().accentDark, ui::AlignCenter);
+    ui::Text(g, APP_AUTHOR_LAT, gd::RectF(author.X, author.Y + a.S(46), author.Width, a.S(18)),
              a.S(11), Th().textSoft, ui::AlignCenter);
-    ui::Text(g, APP_AUTHOR, gd::RectF(author.X, author.Y + a.S(32), author.Width, a.S(30)),
-             a.S(21), Th().accentDark, ui::AlignCenter);
-    ui::Text(g, APP_AUTHOR_LAT, gd::RectF(author.X, author.Y + a.S(64), author.Width, a.S(16)),
-             a.S(10), Th().textSoft, ui::AlignCenter);
-    y += a.S(104);
+    y += a.S(86);
 
     // ---- informational rows ----------------------------------------------
+    // version (always the running build), contact and site as the user asked,
+    // then the two factual rows
     struct Item { const wchar_t* k; std::wstring v; };
     std::vector<Item> items;
     items.push_back({L"نسخه", APP_VERSION});
+    items.push_back({L"شماره تماس", L"۰۹۱۳۲۴۲۲۲۱۸"});
+    items.push_back({L"سایت", L"moeinf.ir"});
     items.push_back({L"تقویم", L"شمسی، قمری و میلادی"});
-    items.push_back({L"مناسبت‌ها", L"از ۱۲۰۶ تا پایان ۱۴۵۰"});
-    items.push_back({L"شهرها", util::FaDigits(kCityCount) + L" شهر آماده"});
-    items.push_back({L"روش‌ها", util::FaDigits(kMethodCount) + L" روش محاسبه"});
     float rowH = a.S(34);
     float bottomLimit = left.Y + left.Height - a.S(74);
     for (size_t i = 0; i < items.size() && y + rowH < bottomLimit; i++) {

@@ -248,22 +248,11 @@ void DrawGuideCard(gd::Graphics& g, const gd::RectF& r) {
                       a.S(11), Th().textSoft, ui::AlignRight, 0.25f);
     }
 
-    // author strip along the bottom
-    float by = r.Y + r.Height - a.S(64);
-    ui::Divider(g, x, x + w, by - a.S(8));
-    float av = a.S(38);
-    gd::RectF avatar(r.X + r.Width - a.S(18) - av, by + a.S(4), av, av);
-    gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, 0.55f);
-    ui::ConvexButton(g, avatar, av * 0.30f, false, &tint);
-    ui::Icon(g, gd::RectF(avatar.X + av * 0.22f, avatar.Y + av * 0.22f, av * 0.56f, av * 0.56f),
-             ui::IcoAzan, Th().accentDark, 2.2f);
-    ui::Text(g, L"سازنده برنامه", gd::RectF(x, by + a.S(2), w - av - a.S(10), a.S(16)), a.S(11),
-             Th().textSoft, ui::AlignRight);
-    ui::Text(g, APP_AUTHOR, gd::RectF(x, by + a.S(18), w - av - a.S(10), a.S(22)), a.S(15),
-             Th().text, ui::AlignRight);
-    ui::Text(g, APP_NAME_LAT L"  •  v" APP_VERSION,
-             gd::RectF(x, by + a.S(4), w - av - a.S(10), a.S(38)), a.S(10), Th().textSoft,
-             ui::AlignLeft);
+    // The author/version strip that used to sit here was removed at the user's
+    // request; the card now ends with one short line about where the data lives.
+    ui::Text(g, L"تنظیمات و مخاطبان فقط روی همین رایانه ذخیره می‌شوند",
+             gd::RectF(x, r.Y + r.Height - a.S(26), w, a.S(18)), a.S(10), Th().textSoft,
+             ui::AlignCenter);
 }
 
 } // namespace

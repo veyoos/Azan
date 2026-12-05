@@ -115,9 +115,31 @@ void Contacts::Remove(size_t index) {
 std::vector<std::wstring> Contacts::Groups(const std::vector<Contact>& list) {
     std::vector<std::wstring> g;
     g.push_back(L"همه");
+    for (auto& known : ContactGroups()) g.push_back(known);
     for (const auto& c : list) {
         if (c.group.empty()) continue;
         if (std::find(g.begin(), g.end(), c.group) == g.end()) g.push_back(c.group);
     }
     return g;
+}
+
+// ---------------------------------------------------------------------------
+//  Group dependent labels
+// ---------------------------------------------------------------------------
+bool IsWorkGroup(const std::wstring& group) {
+    return group.find(L"کار") != std::wstring::npos || group.find(L"سازمان") != std::wstring::npos ||
+           group.find(L"ادار") != std::wstring::npos;
+}
+
+const wchar_t* LandlineLabel(const std::wstring& group) {
+    return IsWorkGroup(group) ? L"تلفن داخلی" : L"تلفن ثابت";
+}
+
+const wchar_t* AddressLabel(const std::wstring& group) {
+    return IsWorkGroup(group) ? L"واحد سازمانی" : L"نشانی";
+}
+
+const std::vector<std::wstring>& ContactGroups() {
+    static const std::vector<std::wstring> groups = {L"محل کار", L"خانواده", L"دوستان"};
+    return groups;
 }

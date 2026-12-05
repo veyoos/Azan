@@ -236,6 +236,42 @@ static void TestLayers() {
     }
 }
 
+// Bidi mirroring (UAX#9 rule L4): in a right-to-left run the brackets must be
+// drawn with the mirror shape, otherwise "(ع)" is painted as ")ع(" - which is
+// what the day card used to show.
+static void TestBidiMirroring() {
+    auto shape = [](const std::wstring& s) {
+        return shp::Shape(s, [](const std::wstring&) { return 0.0f; });
+    };
+    // the whole run is reversed and both brackets are mirrored, so the pair ends
+    // up hugging the enclosed letter: "(" + ع + ")"
+    std::wstring one = shape(L"(ع)");
+    CHECK(one.size() == 3);
+    if (one.size() == 3) {
+        CHECK_EQ_INT((int)one[0], 0x0028);          // "(" at the left of the pair
+        CHECK_EQ_INT((int)one[2], 0x0029);          // ")" at the right
+    }
+    std::wstring phrase = shape(L"ولادت امام محمد تقی (ع)");
+    CHECK(phrase.find(L'(') != std::wstring::npos);
+    CHECK(phrase.find(L')') != std::wstring::npos);
+    // no stray ASCII square brackets or guillemets are mirrored
+    std::wstring guillemet = shape(L"سازنده برنامه (سازنده)");
+    CHECK(guillemet.find(L'\u00AB') == std::wstring::npos);
+    // "(abc)" is a left-to-right bracket pair (the brackets next to Latin
+    // letters take their direction), so it is neither reordered nor mirrored
+    std::wstring latin = shape(L"(abc)");
+    CHECK_EQ_STR(latin, L"(abc)");
+    // a Latin word inside Persian text keeps its own order, and so do versions
+    // and times ("v1.0.7", "12:34"); the numbers must never be flipped
+    std::wstring latinRun = shape(L"BYekan 1405");
+    CHECK(latinRun.find(L"BYekan") != std::wstring::npos);
+    CHECK(latinRun.find(L"1405") != std::wstring::npos);
+    std::wstring version = shape(L"\u0646\u0633\u062e\u0647 1.0.7");   // نسخه 1.0.7
+    CHECK(version.find(L"1.0.7") != std::wstring::npos);
+    std::wstring clock = shape(L"\u0633\u0627\u0639\u062a 12:34");    // ساعت 12:34
+    CHECK(clock.find(L"12:34") != std::wstring::npos);
+}
+
 // Reads the cmap of the bundled font (format 4 and 12 subtables, both present)
 // so the test can prove that no label asks for a glyph the font does not have.
 static std::set<unsigned> FontCodepoints(const char* path) {
@@ -510,9 +546,9 @@ static void TestOccasions() {
     printf("occasions found across 1206..1450 sample: %d\n", count);
     CHECK(count > 100);
 
-    // The event table is filled through 1407 (and repeats for every other year),
-    // so every single day of 1405..1407 must resolve without a gap and the solar
-    // anniversaries must be there on the exact day.
+    // Occasions repeat every year (solar by date, lunar by Hijri date), so the
+    // table covers 1206..1450 - the range the calendar page can show.  The years
+    // around today are checked day by day here, the far ones by sampling above.
     int daysWithEvent = 0, total = 0;
     for (int y = 1405; y <= 1407; y++) {
         for (int m = 1; m <= 12; m++) {
@@ -579,6 +615,7 @@ int main() {
     printf("== shaping\n");
     TestShaping();
     TestLayers();
+    TestBidiMirroring();
     TestCities();
     TestPrayerReference();
     printf("== occasions\n");

@@ -48,6 +48,10 @@ build_app() {
     if [ -f app/assets/icon-master.png ]; then
         "$PYICON" -c 'import PIL' 2>/dev/null && "$PYICON" tools/gen_icons.py >/dev/null || true
     fi
+    # the interface icon sheet is derived from the uploaded artwork in
+    # app/assets/icons; the generated sheet is committed, so this is a no-op
+    # when pillow is missing
+    "$PYICON" -c 'import PIL' 2>/dev/null && "$PYICON" tools/gen_icon_sheet.py >/dev/null || true
     python3 tools/gen_occasions.py
     # the generated form tables are committed; fontTools is only needed to regen
     if [ -f app/assets/fonts/BYekan-Azan.ttf ] && python3 -c 'import fontTools' 2>/dev/null; then
@@ -93,7 +97,7 @@ build_app() {
     cp installer/license-fa.txt "$APP/" 2>/dev/null || true
     cp "installer/راهنما.txt" "$APP/" 2>/dev/null || true
     cp LICENSE-THIRD-PARTY.txt "$APP/" 2>/dev/null || true
-    printf 'AzanYar 1.0.6\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
+    printf 'AzanYar 1.0.7\r\nAuthor: Moien Farzan\r\nOffline Windows application.\r\n' > "$APP/version.txt"
 }
 
 build_installer() {

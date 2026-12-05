@@ -15,6 +15,11 @@ Both kinds of occasion repeat on a fixed day of their own calendar, so the whole
     today's Jalali date to Hijri and looks the day up, which is how the movable
     feasts (Ramadan, Ashura, …) land on the right solar day for any year.
 
+Occasions that time.ir lists and the database does not carry are added by hand
+below (Jalali ''EXTRAS'' and Hijri ''HIJRI_EXTRAS''); the official holidays of
+time.ir are enforced there as well.  The monthly list of time.ir was used as the
+reference for both.
+
 A handful of rule-based occasions (روز جهانی قدس, اربعین, …) are still handled in
 occasions.cpp.
 
@@ -27,6 +32,76 @@ import sys
 
 REPO = 'https://github.com/persiancal/cal-events.git'
 CACHE = '/tmp/cal-events'
+
+# Extra Jalali occasions of time.ir that the database does not list.
+# (month, day, title, holiday)
+EXTRAS = [
+    (1, 6, 'زادروز اشو زرتشت', 0),
+    (1, 10, 'جشن آبانگاه', 0),
+    (1, 17, 'جشن سروشگان', 0),
+    (1, 19, 'جشن فروردینگان', 0),
+    (1, 23, 'روز دندانپزشک', 0),
+    (2, 2, 'جشن گیاه‌آوری؛ روز زمین', 0),
+    (2, 9, 'روز ملی روان‌شناس و مشاور', 0),
+    (2, 10, 'جشن چهلم نوروز؛ روز ملی خلیج فارس', 0),
+    (2, 15, 'جشن میانه بهار؛ روز شیراز', 0),
+    (2, 22, 'زادروز مریم میرزاخانی؛ روز جهانی زن در ریاضیات', 0),
+    (2, 27, 'روز ارتباطات و روابط عمومی', 0),
+    (3, 6, 'جشن خردادگان', 0),
+    (5, 8, 'روز بزرگداشت شیخ شهاب الدین سهروردی', 0),
+    (5, 10, 'جشن چله تابستان', 0),
+    (5, 14, 'سالروز صدور فرمان مشروطیت', 0),
+    (5, 17, 'روز خبرنگار', 0),
+    (6, 2, 'روز بزرگداشت ابوعلی سینا و روز پزشک', 0),
+    (6, 5, 'روز بزرگداشت محمد بن زکریای رازی و روز داروساز', 0),
+    (6, 13, 'روز بزرگداشت ابوریحان بیرونی و روز ملی نجوم', 0),
+    (6, 21, 'روز ملی سینما', 0),
+    (6, 31, 'آغاز هفته دفاع مقدس', 0),
+    (7, 8, 'روز بزرگداشت مولوی', 0),
+    (7, 12, 'روز بزرگداشت حافظ', 0),
+    (7, 20, 'روز بزرگداشت حضرت احمد بن موسی شاهچراغ (ع)', 0),
+    (8, 1, 'روز بزرگداشت ابوالفضل بیهقی؛ روز ملی کتاب، کتابخوانی و کتابدار', 0),
+    (8, 14, 'روز فرهنگ عمومی', 0),
+    (8, 24, 'روز کتاب، کتابخوانی و کتابدار', 0),
+    (9, 5, 'روز بزرگداشت شیخ مفید', 0),
+    (9, 7, 'روز نیروی دریایی راهبردی ارتش', 0),
+    (9, 10, 'روز بزرگداشت شیخ طوسی', 0),
+    (9, 16, 'روز دانشجو', 0),
+    (9, 27, 'روز بزرگداشت خوارزمی؛ روز فناوری اطلاعات', 0),
+    (10, 5, 'روز بزرگداشت خواجه نصیرالدین طوسی و روز مهندس', 0),
+    (10, 20, 'روز بزرگداشت عطار نیشابوری', 0),
+    (11, 5, 'روز بزرگداشت خواجه نصیر طوسی؛ روز پاسداشت مقام مهندس', 0),
+    (11, 12, 'روز بزرگداشت حکیم نظامی گنجوی', 0),
+    (12, 5, 'روز بزرگداشت خواجه نصیرالدین طوسی', 0),
+    (12, 25, 'روز بزرگداشت ابوعلی سینا؛ روز پاسداشت مقام معلم', 0),
+    # 29 Esfand exists in every year (30 Esfand only in leap years), so the oil
+    # nationalisation day must not be keyed to day 30
+    (12, 29, 'روز ملی شدن صنعت نفت ایران', 1),
+]
+
+# Extra Hijri occasions / holidays that time.ir shows and the database lacks.
+# (month, day, title, holiday)
+HIJRI_EXTRAS = [
+    (1, 9, 'تاسوعای حسینی', 1),
+    (1, 10, 'عاشورای حسینی', 1),
+    (2, 20, 'اربعین حسینی', 0),
+    (2, 28, 'رحلت حضرت رسول اکرم (ص) و شهادت امام حسن مجتبی (ع)', 1),
+    (3, 12, 'شهادت امام حسن عسکری (ع)', 0),
+    (7, 27, 'مبعث حضرت رسول اکرم (ص)', 1),
+    (8, 15, 'ولادت حضرت قائم (عج)', 0),
+    (9, 21, 'شهادت حضرت علی (ع)', 1),
+    (10, 1, 'عید سعید فطر', 1),
+    (10, 25, 'شهادت امام جعفر صادق (ع)', 0),
+    (12, 10, 'عید سعید قربان', 1),
+    (12, 18, 'عید سعید غدیر خم', 1),
+]
+
+# official holidays of the Iranian calendar, enforced independently of the
+# database flags (the calendar sites mark exactly these Gregorian-fixed days)
+FIXED_HOLIDAYS = [
+    (1, 1), (1, 2), (1, 3), (1, 4), (1, 12), (1, 13),
+    (3, 14), (3, 15), (11, 22), (12, 29),
+]
 
 # jalali/hijri event key -> the wording used by the Persian calendars.  The keys
 # without an entry keep their database title.
@@ -205,6 +280,17 @@ def load(repo, kind):
     return rows
 
 
+def add_extra(rows, extra, holiday_fixed=False):
+    for month, day, title, holiday in extra:
+        slot = (int(month), int(day))
+        known = rows.get(slot, {})
+        title = normalise(title)
+        if not title:
+            continue
+        known[title] = max(known.get(title, 0), int(holiday))
+        rows[slot] = known
+
+
 def emit(name, rows, struct_name, out):
     out.write('%s %s[] = {\n' % ('static const FixedOccasion', struct_name))
     for (month, day) in sorted(rows):
@@ -218,6 +304,13 @@ def main():
     repo = ensure_repo(sys.argv[1] if len(sys.argv) > 1 else None)
     solar = load(repo, 'jalali')
     lunar = load(repo, 'hijri')
+    add_extra(solar, EXTRAS)
+    add_extra(lunar, HIJRI_EXTRAS)
+    # the fixed national holidays always carry the holiday flag
+    for month, day in FIXED_HOLIDAYS:
+        slot = (int(month), int(day))
+        for title in list(solar.get(slot, {})):
+            solar[slot][title] = 1
 
     lines = []
     buf = []

@@ -43,6 +43,9 @@ bool RadioRow(gd::Graphics& g, const gd::RectF& r, bool selected, const std::wst
 // Word-wrapped paragraph (Persian aware).
 void Paragraph(gd::Graphics& g, const std::wstring& text, const gd::RectF& box, float px,
                const gd::Color& color, Align align = AlignRight, float lineGap = 0.55f);
+// Greedy word wrap with the app's own measure; returns the lines.
+std::vector<std::wstring> Wrap(gd::Graphics& g, const std::wstring& text, float maxWidth,
+                               float px);
 // Neumorphic segmented control; returns the newly clicked index or -1.
 int  Segmented(gd::Graphics& g, const gd::RectF& r, const std::vector<std::wstring>& labels,
                int selected, float px = 14);
@@ -68,13 +71,19 @@ void Scrollbar(gd::Graphics& g, const gd::RectF& track, float contentHeight, flo
 // so it renders identically on every machine and in the offline preview).
 void BrandMark(gd::Graphics& g, const gd::RectF& r, float radius);
 
-// Illustrative (icons8 "3D sugary") icons: 0 home, 1 calendar, 2 praying person,
-// 3 settings, 4 mosque, 5 Quran, 6 contacts.
+// Illustrative icons, all packed in one 128px-tall sheet (tools/gen_icon_sheet.py):
+// 0 home, 1 calendar, 2 praying person, 3 settings, 4 mosque, 5 Quran,
+// 6 phone book, 7 the app logo, 8 dawn, 9 noon, 10 sunset.
 enum Illu {
     IlluHome = 0, IlluCalendar, IlluPray, IlluSettings, IlluMosque, IlluQuran, IlluContacts,
+    IlluLogo, IlluMorning, IlluNoon, IlluSunset,
     IlluCount
 };
 void IlluIcon(gd::Graphics& g, const gd::RectF& r, int which);
+
+// The application logo (the uploaded artwork), used in the title bar and on the
+// About page.
+void AppLogo(gd::Graphics& g, const gd::RectF& r);
 
 // Icon ids used above
 enum Ico {

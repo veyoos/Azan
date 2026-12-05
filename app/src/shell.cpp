@@ -121,20 +121,35 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     if (ui::Button(g, minR, L"", 14, false, true, ui::IcoMinus)) {
         ShowWindow(a.hwnd, SW_MINIMIZE);
     }
-    // application menu (home, calendar, …, about the author, exit)
+    // application menu (the three lines): the button sits left of the window
+    // buttons and the menu opens *under* it, right-aligned with it.
     gd::RectF menuR(minR.X - btn - a.S(8), y, btn, btn);
     if (ui::Button(g, menuR, L"", 14, false, true, ui::IcoMenu)) {
-        ShowAppMenu(a.hwnd);
+        a.appMenuOpen = !a.appMenuOpen;
+        a.needRepaint = true;
     }
+    a.menuAnchor = gd::RectF(menuR.X + menuR.Width - a.S(206), bar.Y + bar.Height - a.S(2),
+                             a.S(206), a.S(336));
 
-    // app badge + name, to the left of the window buttons
-    float badge = a.S(30);
-    gd::RectF b(menuR.X - a.S(14) - badge, bar.Y + (bar.Height - badge) / 2, badge, badge);
-    ui::BrandMark(g, b, badge * 0.30f);
-    ui::Text(g, APP_NAME, gd::RectF(b.X - a.S(10) - a.S(150), bar.Y, a.S(150), bar.Height), a.S(18),
-             Th().text, ui::AlignLeft);
+    // brand: the real logo artwork on the right of the name; in a right-to-left
+    // layout the name reads leftwards from the logo.
+    float logo = a.S(34);
+    gd::RectF b(client.X + client.Width - a.S(10) - btn * 3 - a.S(16) - btn - a.S(6) - logo,
+                bar.Y + (bar.Height - logo) / 2, logo, logo);
+    const wchar_t* name = APP_NAME;
+    float nameW = ui::Measure(g, name, a.S(18)).Width;
+    float nameX = b.X - a.S(10) - nameW;
+    // keep the name clear of the theme button on the left
+    if (nameX < client.X + a.S(60)) {
+        name = APP_NAME_LAT;
+        nameW = ui::Measure(g, name, a.S(16)).Width;
+        nameX = b.X - a.S(10) - nameW;
+    }
+    ui::Text(g, name, gd::RectF(nameX, bar.Y, nameW + a.S(2), bar.Height), a.S(18), Th().text,
+             ui::AlignLeft);
+    ui::AppLogo(g, b);
 
-    // theme switch + clock + date on the (now free) left side
+    // theme switch + date on the (now free) left side
     gd::RectF themeR(client.X + a.S(10), y, btn, btn);
     if (ui::Button(g, themeR, L"", 14, false, true, Th().darkMode ? ui::IcoSun : ui::IcoMoon)) {
         Cfg().theme = Th().darkMode ? 0 : 1;
@@ -148,6 +163,108 @@ void DrawTitleBar(gd::Graphics& g, const gd::RectF& client) {
     gd::RectF dateR(themeR.X + btn + a.S(14), bar.Y, a.S(215), bar.Height);
     ui::Text(g, cal::JalaliDateText(today), dateR, a.S(14), Th().textSoft, ui::AlignLeft);
 }
+
+} // namespace
+
+// Application menu drawn by the UI itself: a card that opens *under* the three
+// line button and is right-aligned with it (a native TrackPopupMenu was placed
+// with screen coordinates and appeared on the wrong side of the button, and it
+// also ignored the app's neumorphic look).
+
+bool AppState::DrawAppMenu(gd::Graphics& g, const gd::RectF& r) {
+    AppState& a = *this;
+    // clicking anywhere outside the card closes it
+    const bool outside = !(ui::In.mouse.X >= r.X && ui::In.mouse.X <= r.X + r.Width &&
+                           ui::In.mouse.Y >= r.Y && ui::In.mouse.Y <= r.Y + r.Height);
+    if (ui::In.pressed && outside) {
+        a.appMenuOpen = false;
+        a.needRepaint = true;
+    }
+    if (ui::In.released && outside) {
+        a.appMenuOpen = false;
+        a.needRepaint = true;
+        return false;
+    }
+    ui::Card(g, r, a.S(18), 1.0f);
+    float x = r.X + a.S(10);
+    float w = r.Width - a.S(20);
+    float rowH = a.S(30);
+    float y = r.Y + a.S(8);
+
+    struct Item { const wchar_t* label; int icon; int page; bool quit; };
+    static const Item items[] = {
+        {L"خانه", ui::IlluHome, PageHome, false},
+        {L"تقویم", ui::IlluCalendar, PageCalendar, false},
+        {L"دفترچه تلفن", ui::IlluContacts, PageContacts, false},
+        {L"پخش اذان", ui::IlluMosque, PageAzan, false},
+        {L"تنظیمات", ui::IlluSettings, PageSettings, false},
+        {L"درباره", ui::IlluQuran, PageAbout, false},
+    };
+    for (const Item& it : items) {
+        gd::RectF row(x, y, w, rowH);
+        bool sel = (a.page == it.page);
+        if (sel || ui::Hovered(row)) {
+            gd::Color tint = ui::Blend(Th().surface, Th().accentSoft, sel ? 0.45f : 0.22f);
+            ui::ConvexButton(g, row, a.S(10), false, &tint);
+        }
+        float ico = a.S(22);
+        gd::RectF ic(row.X + row.Width - a.S(6) - ico, row.Y + (row.Height - ico) / 2, ico, ico);
+        ui::IlluIcon(g, ic, it.icon);
+        ui::Text(g, it.label, gd::RectF(row.X + a.S(8), row.Y, row.Width - ico - a.S(18),
+                                        row.Height),
+                 a.S(13), sel ? Th().accentDark : Th().text, ui::AlignRight);
+        if (ui::Clicked(row)) {
+            a.page = it.page;
+            if (a.page == PageCalendar) {
+                a.calView = cal::Today();
+                a.selected = cal::Today();
+                a.calendarDetails = true;
+            }
+            a.appMenuOpen = false;
+            a.needRepaint = true;
+        }
+        y += rowH + a.S(2);
+    }
+
+    ui::Divider(g, x, x + w, y + a.S(2));
+    y += a.S(8);
+    auto action = [&](const wchar_t* label, int icon, bool danger) {
+        gd::RectF row(x, y, w, rowH);
+        if (ui::Hovered(row)) {
+            gd::Color tint = ui::Blend(Th().surface, danger ? Th().holiday : Th().accentSoft, 0.22f);
+            ui::ConvexButton(g, row, a.S(10), false, &tint);
+        }
+        float ico = a.S(18);
+        ui::Icon(g, gd::RectF(row.X + row.Width - a.S(8) - ico, row.Y + (row.Height - ico) / 2, ico,
+                              ico),
+                 icon, danger ? Th().holiday : Th().textSoft, 1.8f);
+        ui::Text(g, label, gd::RectF(row.X + a.S(8), row.Y, row.Width - ico - a.S(20),
+                                     row.Height),
+                 a.S(12), danger ? Th().holiday : Th().text, ui::AlignRight);
+        y += rowH + a.S(2);
+        return ui::Clicked(row);
+    };
+    if (action(L"امروز", ui::IcoCalendar, false)) {
+        a.calView = cal::Today();
+        a.selected = cal::Today();
+        a.calendarDetails = true;
+        a.page = PageCalendar;
+        a.appMenuOpen = false;
+        a.needRepaint = true;
+    }
+    if (action(L"سازنده برنامه: معین فرزان", ui::IcoInfo, false)) {
+        a.page = PageAbout;
+        a.appMenuOpen = false;
+        a.needRepaint = true;
+    }
+    if (action(L"خروج", ui::IcoClose, true)) {
+        a.appMenuOpen = false;
+        a.quitRequested = true;           // honoured by WndProc, see main.cpp
+    }
+    return a.appMenuOpen;
+}
+
+namespace {
 
 void DrawSidebar(gd::Graphics& g, const gd::RectF& client) {
     AppState& a = App();
@@ -228,6 +345,13 @@ void DrawShell(gd::Graphics& g, const gd::RectF& client) {
                                Th().bgAlt);
     g.FillRectangle(&bg, client);
 
+    // While the hamburger menu is open the page underneath must not react to a
+    // click that belongs to the menu: the pointer is parked outside the window
+    // for the duration of the normal frame and restored for the menu itself.
+    bool menuOpen = a.appMenuOpen;
+    gd::PointF realMouse = ui::In.mouse;
+    if (menuOpen) ui::In.mouse = gd::PointF(-1000, -1000);
+
     DrawSidebar(g, client);
     DrawTitleBar(g, client);
 
@@ -242,6 +366,12 @@ void DrawShell(gd::Graphics& g, const gd::RectF& client) {
         case PageSettings: DrawSettings(g, body); break;
         case PageAbout: DrawAbout(g, body); break;
         default: break;
+    }
+
+    // the hamburger menu is painted last so it covers the page below it
+    if (menuOpen) {
+        ui::In.mouse = realMouse;
+        a.DrawAppMenu(g, a.menuAnchor);
     }
 
     DrawToast(g, client);

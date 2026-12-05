@@ -5,11 +5,23 @@
 struct Contact {
     std::wstring name;      // نام و نام خانوادگی
     std::wstring phone;     // تلفن همراه
-    std::wstring phone2;    // تلفن ثابت
-    std::wstring address;   // آدرس
+    std::wstring phone2;    // تلفن ثابت  (برای «محل کار»: تلفن داخلی)
+    std::wstring address;   // آدرس        (برای «محل کار»: واحد سازمانی)
     std::wstring note;      // توضیحات
     std::wstring group;     // گروه (خانواده، دوستان، محل کار ...)
 };
+
+// The two labels of a contact change with the group: a work contact carries an
+// extension (تلفن داخلی) and an organisational unit (واحد سازمانی) instead of a
+// landline number and a postal address.  The values live in the same fields, so
+// switching the group never loses what was typed.
+bool       IsWorkGroup(const std::wstring& group);
+const wchar_t* LandlineLabel(const std::wstring& group);   // تلفن ثابت / تلفن داخلی
+const wchar_t* AddressLabel(const std::wstring& group);    // نشانی / واحد سازمانی
+
+// The groups offered in the phone book, in display order.  «محل کار» is first so
+// it is the default choice of the selector at the top of the list.
+const std::vector<std::wstring>& ContactGroups();
 
 class Contacts {
 public:

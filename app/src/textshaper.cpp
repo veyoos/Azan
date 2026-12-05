@@ -55,101 +55,189 @@ enum BClass { BC_L, BC_R, BC_AL, BC_EN, BC_AN, BC_WS, BC_ON, BC_NEUTRAL };
 // Formatting controls we add ourselves around the visual string.
 bool IsBidiControl(wchar_t c) { return c == 0x202A || c == 0x202B || c == 0x202C; }
 
+// UAX#9 character classes, limited to what the interface needs.
+//
+// The exact classification matters for digits: European numbers (Latin digits)
+// take the *context* direction when they sit between two RTL letters (rule W2
+// turns them into AN), while Arabic/Persian digits are AN from the start and are
+// never reordered.  Getting this wrong - as the first version did - flipped the
+// digits of a version number or a file name.
 BClass Classify(wchar_t c) {
     if (IsBidiControl(c)) return BC_NEUTRAL;
+    if (c >= 0x0660 && c <= 0x0669) return BC_AN;        // Arabic-Indic digits
+    if (c >= 0x06F0 && c <= 0x06F9) return BC_AN;        // Persian digits
+    if (c == 0x066B || c == 0x066C) return BC_AN;        // Arabic separators
     if (IsArabic(c)) {
-        if (c >= 0x0660 && c <= 0x0669) return BC_AN;    // Arabic-Indic digits
-        if (c >= 0x06F0 && c <= 0x06F9) return BC_AN;    // Persian digits
-        if (c == 0x066B || c == 0x066C) return BC_AN;    // separators
+        // Arabic punctuation and symbols are not letters: they behave like
+        // neutrals (comma, semicolon, question mark, percent, …)
+        if (c >= 0x060C && c <= 0x061F) return BC_ON;
+        if (c >= 0x066A && c <= 0x066D) return BC_ON;
+        if (c >= 0x06D4 && c <= 0x06D5) return BC_ON;     // full stop, abbreviation sign
+        if (c == 0x06DD || c == 0x06DE || c == 0x06E9) return BC_ON;
+        if (c >= 0x06F0 && c <= 0x06F9) return BC_AN;
+        if (c >= 0x0610 && c <= 0x061A) return BC_NEUTRAL;   // marks
+        if (c >= 0x064B && c <= 0x065F) return BC_NEUTRAL;   // harakat
+        if (c == 0x0670 || c == 0x0640) return BC_NEUTRAL;
+        if (c >= 0x06D6 && c <= 0x06ED) return BC_NEUTRAL;
         return BC_AL;
     }
     if (c >= L'0' && c <= L'9') return BC_EN;
     if ((c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z')) return BC_L;
+    if (c >= 0x00C0 && c <= 0x02AF) return BC_L;        // accented Latin
     if (c == L' ' || c == L'\t' || c == 0xA0) return BC_WS;
     if (c < 128) return BC_ON;
     if (c >= 0x2000 && c <= 0x206F) return BC_ON;
-    return BC_L;    // assume other scripts are LTR
+    return BC_L;    // other scripts are LTR
 }
 
 bool IsNeutral(BClass c) { return c == BC_WS || c == BC_ON || c == BC_NEUTRAL; }
 
+// ---------------------------------------------------------------------------
+//  Bidi mirroring (UAX#9 rule L4, "Bidi_Mirroring_Glyph")
+//
+//  Parentheses, brackets and braces are drawn as their mirror image when they
+//  sit in a right-to-left run: a logical "(" opens on the *right* of the
+//  enclosed text and is therefore painted with the ")" shape.  Without this the
+//  run came out with the two parens swapped - "(ع)" was painted as ")ع(" and
+//  looked like a broken/acute shape, which is exactly what the day card showed.
+// ---------------------------------------------------------------------------
+wchar_t MirrorChar(wchar_t c) {
+    switch (c) {
+        case L'(': return L')';
+        case L')': return L'(';
+        case L'[': return L']';
+        case L']': return L'[';
+        case L'{': return L'}';
+        case L'}': return L'{';
+        case L'<': return L'>';
+        case L'>': return L'<';
+        // NOTE: the Persian guillemets « » are deliberately left alone - the
+        // labels of this app are written with them and they already read the way
+        // the user expects, so only the round/square brackets are mirrored.
+        case L'\u2329': return L'\u232A';
+        case L'\u232A': return L'\u2329';
+        case L'\uFF08': return L'\uFF09';   // full width ( )
+        case L'\uFF09': return L'\uFF08';
+        case L'\uFF3B': return L'\uFF3D';
+        case L'\uFF3D': return L'\uFF3B';
+        case L'\uFF5B': return L'\uFF5D';
+        case L'\uFF5D': return L'\uFF5B';
+        default: return c;
+    }
+}
+
 // Reorder an already shaped logical string into visual order.
+//
+// This is the part of UAX#9 that matters for an interface whose paragraphs are
+// all right-to-left but whose labels are full of Latin words, versions, times
+// and file names:
+//
+//   W2  a Latin digit between two RTL letters behaves like an RTL number
+//   W4  a single separator *between* two digits belongs to the number
+//   W6  so do thousands separators
+//   W7  a Latin number next to RTL text becomes RTL ("EN -> R")
+//   N1  a run of neutrals takes the direction of its surroundings
+//   I1  levels: RTL 1, LTR 2, numbers 2 inside RTL
+//   L2  reverse every run at or above each level, highest first
+//   L4  mirror the brackets that ended up in an RTL run
+//
+// Everything is computed on the *logical* index space and only then applied to
+// the output string; mixing the two (as the first version did) silently breaks
+// every string with more than one nested run, e.g. "v1.0.7" inside Persian.
 std::wstring VisualOrder(const std::wstring& s, BClass base,
                          const std::function<float(const std::wstring&)>& measure) {
-    size_t n = s.size();
+    const size_t n = s.size();
     std::vector<BClass> cls(n);
     for (size_t i = 0; i < n; i++) cls[i] = Classify(s[i]);
 
-    size_t i = 0;
-    while (i < n) {
-        if (cls[i] == BC_EN) {
+    bool rtlBase = (base != BC_L);
+
+    // W2: Latin digit runs between RTL letters become Arabic numbers
+    for (size_t i = 0; i < n;) {
+        if (cls[i] != BC_EN) { i++; continue; }
+        size_t j = i;
+        while (j < n && cls[j] == BC_EN) j++;
+        if (rtlBase) {
+            bool prevStrong = (i > 0 && (cls[i - 1] == BC_AL || cls[i - 1] == BC_R));
+            bool nextStrong = (j < n && (cls[j] == BC_AL || cls[j] == BC_R));
+            if (prevStrong || nextStrong)
+                for (size_t k = i; k < j; k++) cls[k] = BC_AN;
+        }
+        i = j;
+    }
+
+    // W4/W6: "." or "," between two digits (and common time separators) are part
+    // of the number, so "1405/09/10", "1.0.7" and "12:34" stay one run, read
+    // left to right and never re-ordered.
+    auto isDigit = [&](size_t k) {
+        return k < n && (cls[k] == BC_EN || cls[k] == BC_AN);
+    };
+    for (size_t k = 1; k + 1 < n; k++) {
+        if (cls[k] != BC_ON) continue;
+        wchar_t c = s[k];
+        bool joiner = (c == L'.' || c == L',' || c == L':' || c == L'/' || c == L'-' ||
+                       c == L'\u066B' || c == L'\u066C' || c == L'\u2212' || c == L'_');
+        if (!joiner || !isDigit(k - 1) || !isDigit(k + 1)) continue;
+        cls[k] = (cls[k - 1] == BC_AN || cls[k + 1] == BC_AN) ? BC_AN : BC_EN;
+    }
+
+    // W7: a Latin number between RTL text and the end of the run is an RTL number
+    if (rtlBase) {
+        for (size_t i = 0; i < n; i++) {
+            if (cls[i] != BC_EN) continue;
             size_t j = i;
             while (j < n && cls[j] == BC_EN) j++;
-            if (base == BC_R || base == BC_AL) {
-                bool prevOk = (i > 0 && (cls[i - 1] == BC_AL || cls[i - 1] == BC_R));
-                bool nextOk = (j < n && (cls[j] == BC_AL || cls[j] == BC_R));
-                if (prevOk || nextOk)
-                    for (size_t k = i; k < j; k++) cls[k] = BC_AN;
-            }
+            bool prevR = (i > 0 && (cls[i - 1] == BC_AL || cls[i - 1] == BC_R));
+            if (prevR) for (size_t k = i; k < j; k++) cls[k] = BC_AN;
             i = j;
-        } else i++;
+        }
     }
 
-    // a separator between two digits belongs to the number (W4/W6 in UAX#9), so
-    // "12:34" or "1405/09/10" stays one run and is never re-ordered internally
-    for (size_t k = 1; k + 1 < n; k++) {
-        if (cls[k] != BC_ON && cls[k] != BC_WS) continue;
-        wchar_t c = s[k];
-        if (c != L':' && c != L'/' && c != L'.' && c != L'\u066B' && c != L'\u066C' &&
-            c != L'\u2010' && c != L'-')
-            continue;
-        bool leftDigit = (cls[k - 1] == BC_AN || cls[k - 1] == BC_EN);
-        bool rightDigit = (cls[k + 1] == BC_AN || cls[k + 1] == BC_EN);
-        if (leftDigit && rightDigit) cls[k] = cls[k - 1];
-    }
-
-    // neutrals take the direction of the surrounding strong text (RTL paragraph)
-    for (size_t k = 0; k < n; k++) {
-        if (!IsNeutral(cls[k])) continue;
+    // N1: a run of neutrals takes the direction of the strong text around it, or
+    // the paragraph direction when the two sides disagree / are missing.
+    for (size_t k = 0; k < n;) {
+        if (!IsNeutral(cls[k])) { k++; continue; }
         size_t a = k;
-        while (a > 0 && IsNeutral(cls[a - 1])) a--;
-        size_t b = k;
-        while (b < n && IsNeutral(cls[b])) b++;
+        while (k < n && IsNeutral(cls[k])) k++;
         BClass before = (a == 0) ? base : (cls[a - 1] == BC_L ? BC_L : BC_R);
-        BClass after = (b == n) ? base : (cls[b] == BC_L ? BC_L : BC_R);
+        BClass after = (k == n) ? base : (cls[k] == BC_L ? BC_L : BC_R);
         BClass res = (before == after) ? before : base;
-        for (size_t x = a; x < b; x++) cls[x] = res;
-        k = b;
+        for (size_t x = a; x < k; x++) cls[x] = res;
     }
 
-    // level: odd = right-to-left
-    std::vector<int> level(n, (base == BC_L) ? 0 : 1);
+    // levels: odd = right-to-left
+    std::vector<int> level(n, rtlBase ? 1 : 0);
     for (size_t k = 0; k < n; k++) {
-        if (cls[k] == BC_L) level[k] = 0;
-        else if (cls[k] == BC_EN || cls[k] == BC_AN) level[k] = 2;
-        else level[k] = (base == BC_L) ? 0 : 1;
+        if (cls[k] == BC_L) level[k] = rtlBase ? 2 : 0;
+        else if (cls[k] == BC_EN || cls[k] == BC_AN) level[k] = rtlBase ? 2 : 1;
+        else level[k] = rtlBase ? 1 : 0;
     }
 
-    // rule L2: reverse the lowest odd level ranges
+    // L2
     int maxLevel = 0;
     for (int l : level) maxLevel = std::max(maxLevel, l);
     int minOdd = 99;
     for (int l : level) if (l % 2 == 1) minOdd = std::min(minOdd, l);
-    if (minOdd == 99) minOdd = maxLevel + 1;
     std::wstring out = s;
-    for (int lv = maxLevel; lv >= minOdd; lv--) {
-        size_t k = 0;
-        while (k < n) {
-            if (level[k] < lv) { k++; continue; }
-            size_t j = k;
-            while (j < n && level[j] >= lv) j++;
-            std::reverse(out.begin() + k, out.begin() + j);
-            k = j;
+    if (minOdd != 99) {
+        for (int lv = maxLevel; lv >= minOdd; lv--) {
+            size_t k = 0;
+            while (k < n) {
+                if (level[k] < lv) { k++; continue; }
+                size_t j = k;
+                while (j < n && level[j] >= lv) j++;
+                std::reverse(out.begin() + k, out.begin() + j);
+                k = j;
+            }
         }
     }
 
-    // Keep Latin runs readable: after L2 they read left-to-right already when
-    // the run length is 1 (the common case for numbers/symbols).
+    // L4: mirror the brackets in the RTL runs
+    for (size_t k = 0; k < n; k++) {
+        if (level[k] % 2 == 0) continue;
+        wchar_t m = MirrorChar(out[k]);
+        if (m != out[k]) out[k] = m;
+    }
     (void)measure;
     return out;
 }

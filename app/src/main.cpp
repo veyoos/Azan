@@ -711,6 +711,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HDC dc = BeginPaint(hwnd, &ps);
             DrawToWindow(hwnd, dc);
             EndPaint(hwnd, &ps);
+            if (a.quitRequested) {
+                a.quitRequested = false;
+                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            }
             return 0;
         }
         case WM_NCHITTEST: {
@@ -739,9 +743,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (pt.y < grip) return HTTOP;
                 if (pt.y > rc.bottom - grip) return HTBOTTOM;
                 bool inTitle = pt.y >= 0 && pt.y < (int)(52 * s);
-                // the custom buttons live at the two ends of the title bar
-                bool overButtons = (pt.x > rc.right - (int)(150 * s)) ||
-                                   (pt.x < (int)(130 * s));
+                // Only the free middle of the title bar drags the window.  The
+                // right end holds close / minimise / menu (plus the logo) and the
+                // left end the theme button, so those areas must stay clickable
+                // instead of being swallowed by the caption hit test.
+                bool overButtons = (pt.x > rc.right - (int)(320 * s)) ||
+                                   (pt.x < (int)(120 * s));
                 if (inTitle && !overButtons) return HTCAPTION;
             }
             return hit;
@@ -786,6 +793,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN: {
             ui::In.key = (int)wp;
             if (wp == VK_ESCAPE) {
+                // Esc first closes the hamburger menu, then the text focus
+                if (a.appMenuOpen) a.appMenuOpen = false;
                 ui::ClearFocus();
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
@@ -794,6 +803,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER: {
             if (wp == kTimerClock) {
                 ui::In.wheel = 0;
+                // a menu action that moves the app to the tray or ends it cannot
+                // be performed while the frame is being painted
+                if (a.quitRequested) {
+                    a.quitRequested = false;
+                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                }
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;

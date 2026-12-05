@@ -42,6 +42,22 @@ int main(int argc, char** argv) {
     Cfg().azanFile[1] = L"assets/azan/Karim-Mansori.mp3";
     Cfg().azanFile[2] = L"assets/azan/Mehdi-Yarrahi.mp3";
     if (std::string(extra) == "dark-settings") a.page = PageSettings;
+    if (std::string(extra) == "contact-edit") a.contactEditing = true;
+    if (std::string(extra) == "menu") a.appMenuOpen = true;
+    if (std::string(extra) == "occ-raw") {
+        // a day whose occasion titles carry parentheses (bidi mirroring check)
+        a.calView = JDate{1405, 12, 1};
+        a.selected = JDate{1405, 12, 22};
+        a.calendarDetails = true;
+    }
+    if (std::string(extra) == "occ-day") {
+        // a day whose occasions carry parentheses, to check the bidi mirroring
+        a.calView = JDate{1405, 9, 1};
+        a.selected = JDate{1405, 9, 29};
+        a.calendarDetails = true;
+    }
+    if (std::string(extra) == "contact-new") { a.contactEditing = true; a.contactIsNew = true;
+        a.editing = Contact(); a.editing.group = ContactGroups()[0]; }
 
     bool reminderCard = std::string(extra) == "reminder";
     if (reminderCard) { width = 420; height = 250; }

@@ -328,8 +328,9 @@ def render(frame, out_path, scale=SS):
                                     col(pen['c']), pen['w'], pen.get('cap') == 2)
                 add_masked(base, shape, x0 * SS, y0 * SS, clip)
         elif t == 'image':
-            # DrawImage from the embedded icons8 icon sheet (768x128, six tiles)
-            sheet = Image.open('app/res/icons/icons8-3d.png').convert('RGBA')
+            # DrawImage from the embedded UI icon sheet (128px tiles, see
+            # tools/gen_icon_sheet.py)
+            sheet = Image.open('app/res/icons/ui-icons.png').convert('RGBA')
             sx, sy, sw, sh = c['src']
             tile = sheet.crop((int(sx), int(sy), int(sx + sw), int(sy + sh)))
             x, y, w, h = c['r']

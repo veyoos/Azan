@@ -46,10 +46,16 @@ void DrawMonthCell(gd::Graphics& g, const gd::RectF& r, const JDate& d, bool inM
         ui::InsetPanel(g, r, a.S(14));
     }
 
+    // an official holiday (a fixed date, a religious day flagged as holiday, or
+    // Friday) paints the day number red, exactly like Friday used to be
+    if (!holiday) {
+        for (auto& o : OccasionsForJdn(jdn))
+            if (o.holiday) { holiday = true; break; }
+    }
     gd::Color numColor = !inMonth ? ui::WithAlpha(Th().textSoft, 110)
                                   : (holiday ? Th().holiday : Th().text);
     if (selected) numColor = gd::Color(255, 255, 255, 255);
-    else if (today) numColor = Th().accentDark;
+    else if (today && !holiday) numColor = Th().accentDark;
 
     // solar day number (main) - top part of the cell
     ui::Text(g, util::FaDigits(d.d), gd::RectF(r.X, r.Y + r.Height * 0.06f, r.Width,
@@ -177,19 +183,19 @@ void DrawMonthHeader(gd::Graphics& g, const gd::RectF& r) {
         return ui::Button(g, b, label, a.S(11), false, false, icon);
     };
     if (navButton(L"سال بعد", ui::IcoNext, a.S(78))) {
-        a.calView.y = std::max(kMinYear, a.calView.y - 1);
+        a.calView.y = std::min(kMaxYear, a.calView.y + 1);      // forwards in time
         a.needRepaint = true;
     }
     if (navButton(L"سال قبل", ui::IcoPrev, a.S(78))) {
-        a.calView.y = std::min(kMaxYear, a.calView.y + 1);
+        a.calView.y = std::max(kMinYear, a.calView.y - 1);      // backwards in time
         a.needRepaint = true;
     }
     if (navButton(L"ماه بعد", ui::IcoNext, a.S(78))) {
-        ShiftMonth(a, -1);
+        ShiftMonth(a, 1);                                        // forwards in time
         a.needRepaint = true;
     }
     if (navButton(L"ماه قبل", ui::IcoPrev, a.S(78))) {
-        ShiftMonth(a, 1);
+        ShiftMonth(a, -1);                                       // backwards in time
         a.needRepaint = true;
     }
     gd::RectF todayR(bx - a.S(62), y, a.S(62), btn);
@@ -306,10 +312,8 @@ void DrawDayDetails(gd::Graphics& g, const gd::RectF& r) {
         // a long title (some are a whole sentence) wraps to a second line instead
         // of running past the edge of the card
         float textW = w - a.S(20);
-        float lines = 1.0f;
-        gd::RectF m = ui::Measure(g, o.title, a.S(12));
-        if (m.Width > textW) lines = std::min(2.0f, std::ceil(m.Width / textW));
-        float h = a.S(20) * lines;
+        std::vector<std::wstring> lines = ui::Wrap(g, o.title, textW, a.S(12));
+        float h = a.S(20) * std::min<size_t>(lines.size(), 2);
         ui::Paragraph(g, o.title, gd::RectF(x, y, textW, h + a.S(4)), a.S(12),
                       o.holiday ? Th().holiday : Th().text, ui::AlignRight);
         y += h;

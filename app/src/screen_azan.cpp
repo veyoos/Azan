@@ -81,10 +81,11 @@ void DrawSlotCard(gd::Graphics& g, const gd::RectF& r, int slot) {
                             : (hover ? ui::Blend(Th().surface, Th().light, 0.28f) : Th().surface);
     ui::ConvexButton(g, r, a.S(18), active, &tint);
 
-    float ico = a.S(26);
-    gd::RectF ic(r.X + a.S(14), r.Y + a.S(14), ico, ico);
-    ui::Icon(g, ic, slot == 0 ? ui::IcoMoon : (slot == 2 ? ui::IcoStar : ui::IcoSun),
-             on ? Th().accentDark : Th().textSoft, 2.0f);
+    // the uploaded artwork of each slot: dawn, noon and sunset
+    float ico = a.S(38);
+    gd::RectF ic(r.X + a.S(12), r.Y + a.S(10), ico, ico);
+    static const int kSlotIcon[3] = {ui::IlluMorning, ui::IlluNoon, ui::IlluSunset};
+    ui::IlluIcon(g, ic, kSlotIcon[slot < 0 ? 0 : (slot > 2 ? 2 : slot)]);
     gd::Color titleColor = Th().text;
     if (active) titleColor = Th().darkMode ? gd::Color(245, 236, 250, 246) : Th().accentDark;
     ui::Text(g, SlotName(slot), gd::RectF(ic.X + ico + a.S(6), r.Y + a.S(10),
@@ -127,11 +128,16 @@ void DrawMuezzinList(gd::Graphics& g, const gd::RectF& r) {
     int current = FindMuezzinIndex(Cfg().azanFile[slot]);
     int rows = kMuezzinCount + 1;
     float avail = r.Y + r.Height - a.S(16) - y;
-    float rowH = std::min(a.S(58), avail / rows);
+    // a little more room per row: a file name or a long muezzin note needs it
+    float rowH = std::min(a.S(64), avail / rows);
     for (int i = 0; i < rows; i++) {
         gd::RectF row(x, y + i * rowH, w, rowH - a.S(6));
         bool selected = (i == current);
         std::wstring label, note;
+        // a long note (a file name, for instance) is wrapped and, if it does not
+        // fit on one line, moved into the empty space of the card: the note used
+        // to be drawn at a fixed offset and its tail landed on the label.
+        std::vector<std::wstring> noteLines;
         if (i < kMuezzinCount) {
             label = kMuezzins[i].name;
             note = kMuezzins[i].note;
@@ -140,6 +146,33 @@ void DrawMuezzinList(gd::Graphics& g, const gd::RectF& r) {
             note = Cfg().azanFile[slot].empty() || current >= 0
                        ? L"یک فایل MP3 یا WAV انتخاب کنید"
                        : L"فایل فعلی: " + FileDisplayName(Cfg().azanFile[slot]);
+        }
+        float noteW = row.Width - 18 - 46;
+        noteLines = ui::Wrap(g, note, noteW, a.S(10));
+        bool stacked = (noteLines.size() > 1 &&
+                        (row.Height < a.S(58) || ui::Measure(g, note, a.S(10)).Width > noteW));
+        if (stacked) {
+            // draw the label alone, then the wrapped note underneath it
+            ui::RadioRow(g, row, selected, label, L"", a.S(13));
+            float ny = row.Y + row.Height * 0.52f;
+            for (size_t li = 0; li < noteLines.size() && li < 2; li++) {
+                ui::Text(g, noteLines[li],
+                         gd::RectF(row.X + a.S(18), ny, noteW, a.S(14)), a.S(10),
+                         Th().textSoft, ui::AlignRight);
+                ny += a.S(13);
+            }
+            if (ui::Clicked(row)) {
+                if (i < kMuezzinCount) {
+                    Cfg().azanFile[slot] = AssetPath(kMuezzins[i].file);
+                    SaveSettings();
+                    a.Toast(L"اذان‌گو انتخاب شد: " + std::wstring(kMuezzins[i].name));
+                    if (Cfg().playTestOnSelect) PlayAzanSlot(slot);
+                } else {
+                    BrowseFile(a);
+                }
+                a.needRepaint = true;
+            }
+            continue;
         }
         if (ui::RadioRow(g, row, selected, label, note, a.S(13))) {
             if (i < kMuezzinCount) {
